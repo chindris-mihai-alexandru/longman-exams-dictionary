@@ -6,6 +6,7 @@ import { createRequestGuard } from "./request-guard";
 import { createSelectionIntent } from "./selection-intent";
 import { awardLookup } from "./gamification";
 import { LruCache } from "../shared/lru";
+import { htmlToPlainText } from "../shared/text";
 import {
   Button,
   Input,
@@ -164,7 +165,7 @@ function extractCollocs(html: string): string[] {
   const outs: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
-    const txt = m[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    const txt = htmlToPlainText(m[1]);
     if (txt && !outs.includes(txt)) outs.push(txt);
     if (outs.length >= 8) break;
   }
@@ -731,7 +732,7 @@ function EntryDetail({ entry, saved, onToggleSave, study, streak, showConfetti, 
     let m: RegExpExecArray | null;
     const tmp = entry.html;
     while ((m = re.exec(tmp)) !== null) {
-      let txt = m[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+      let txt = htmlToPlainText(m[1]);
       // Strip leading square/circle bullets from original LED (▪) so we only show one
       txt = txt.replace(/^[▪■•·●\s]+/, "").trim();
       txt = txt.replace(/^▪\s*/, "").trim();

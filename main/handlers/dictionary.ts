@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { logger } from "@glaze/core/backend";
 import { boundedInteger, normalizedQuery, normalizedString, normalizedStrings } from "./input.js";
 import { LruCache } from "../../renderer/shared/lru.js";
+import { cleanCorpusText, cleanPronunciation } from "../../renderer/shared/text.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -118,8 +119,8 @@ function helpTitle(html: string, fallback: string): string {
   // Catalogue names come from <title> (succinct list label). The article
   // <h3> can be longer; both helpList and helpPage go through here.
   const m = /<title>(.*?)<\/title>/is.exec(html);
-  const t = m ? m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() : "";
-  const raw = t && !/\.(htm|html)$/i.test(t) ? t : fallback.replace(/\.(htm|html)$/i, "");
+  const t = m ? cleanCorpusText(m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim() : "";
+  const raw = t && !/\.(htm|html)$/i.test(t) ? t : cleanCorpusText(fallback).replace(/\.(htm|html)$/i, "");
   return raw.length > 1 ? raw[0].toUpperCase() + raw.slice(1) : raw.toUpperCase();
 }
 
@@ -185,13 +186,19 @@ function freqOf(v: unknown): string | null {
   return v === "1" || v === "2" || v === "3" ? v : null;
 }
 
+function cleanEntryText(r: Record<string, unknown>) {
+  return {
+    hwd: cleanCorpusText(String(r["hwd"] ?? "")),
+    pron: cleanPronunciation(String(r["pron"] ?? "")),
+    pos: cleanCorpusText(String(r["pos"] ?? "")),
+    def: cleanCorpusText(String(r["def"] ?? "")),
+  };
+}
+
 function rowToEntry(r: Record<string, unknown>): Entry {
   const html = String(r["html"] ?? "");
   return {
-    hwd: String(r["hwd"] ?? ""),
-    pron: String(r["pron"] ?? ""),
-    pos: String(r["pos"] ?? ""),
-    def: String(r["def"] ?? ""),
+    ...cleanEntryText(r),
     html,
     previewId: validPreviewId(html),
     // Single definition of "Top 1000": in the most frequent spoken or
@@ -264,7 +271,8 @@ function loadJson(): Entry[] {
     try {
       if (fs.existsSync(p)) {
         const raw = JSON.parse(fs.readFileSync(p, "utf-8")) as Omit<Entry, "previewId">[];
-        jsonCache = raw.map((e) => ({ ...e, previewId: validPreviewId(e.html) }));
+        // Same conversion as SQLite rows, so the fallback serves identical text.
+        jsonCache = raw.map((e) => rowToEntry(e as unknown as Record<string, unknown>));
         jsonLower = jsonCache.map((e) => e.hwd.toLowerCase());
         logger.info("dictionary", `JSON fallback: ${jsonCache.length} entries from ${p}`);
         return jsonCache;
@@ -300,7 +308,7 @@ export const FTS_MIN_LENGTH = 4;
 function searchJson(q: string, limit: number) {
   const entries = loadJson();
   const lowers = jsonLower!;
-  if (!q) return entries.slice(0, limit).map((e, i) => ({ id: i, hwd: e.hwd, pron: e.pron, pos: e.pos, def: e.def }));
+  if (!q) return entries.slice(0, limit).map((e, i) => searchRow({ ...e, id: i }));
   const out: { idx: number; score: number; e: Entry }[] = [];
   for (let i = 0; i < entries.length; i++) {
     const h = lowers[i];
@@ -312,14 +320,14 @@ function searchJson(q: string, limit: number) {
     if (score >= 0) out.push({ idx: i, score, e: entries[i] });
   }
   out.sort((a, b) => a.score - b.score || a.e.hwd.localeCompare(b.e.hwd));
-  return out.slice(0, limit).map((r) => ({ id: r.idx, hwd: r.e.hwd, pron: r.e.pron, pos: r.e.pos, def: r.e.def }));
+  return out.slice(0, limit).map((r) => searchRow({ ...r.e, id: r.idx }));
 }
 
-type SearchHit = { id: unknown; hwd: unknown; pron: unknown; pos: unknown; def: unknown };
+type SearchHit = { id: unknown; hwd: string; pron: string; pos: string; def: string };
 
 // One shape for every search row, so SQL and JSON fallbacks stay identical.
 function searchRow(r: Record<string, unknown>): SearchHit {
-  return { id: r["id"], hwd: r["hwd"], pron: r["pron"], pos: r["pos"], def: r["def"] };
+  return { id: r["id"], ...cleanEntryText(r) };
 }
 
 // The corpus is read-only at runtime, so memoizing bounded amounts is safe.
@@ -608,9 +616,10 @@ export const dictionaryHandlers = {
     const d = openDb();
     if (!d) return [];
     try {
-      return d.prepare("SELECT assoc, gloss FROM thesaurus WHERE hwd_lower = ? ORDER BY assoc LIMIT 30").all(
+      const rows = d.prepare("SELECT assoc, gloss FROM thesaurus WHERE hwd_lower = ? ORDER BY assoc LIMIT 30").all(
         normalizedString(params?.hwd),
       ) as { assoc: string; gloss: string }[];
+      return rows.map((r) => ({ assoc: cleanCorpusText(r.assoc), gloss: cleanCorpusText(r.gloss) }));
     } catch {
       return [];
     }
@@ -623,7 +632,7 @@ export const dictionaryHandlers = {
       const rows = d.prepare("SELECT phrase FROM phrases WHERE hwd_lower = ? LIMIT 60").all(
         normalizedString(params?.hwd),
       ) as { phrase: string }[];
-      return rows.map((r) => r.phrase);
+      return rows.map((r) => cleanCorpusText(r.phrase));
     } catch {
       return [];
     }
@@ -635,9 +644,10 @@ export const dictionaryHandlers = {
     try {
       // "(no examples)" placeholder rows never leave the backend — an empty
       // section reads as a bug, and the client can't tell filler from text.
-      return d.prepare("SELECT source, sentence FROM corpus WHERE hwd_lower = ? AND TRIM(sentence) <> '' AND TRIM(sentence) NOT LIKE '(no%' LIMIT 12").all(
+      const rows = d.prepare("SELECT source, sentence FROM corpus WHERE hwd_lower = ? AND TRIM(sentence) <> '' AND TRIM(sentence) NOT LIKE '(no%' LIMIT 12").all(
         normalizedString(params?.hwd),
       ) as { source: string; sentence: string }[];
+      return rows.map((r) => ({ source: cleanCorpusText(r.source), sentence: cleanCorpusText(r.sentence) }));
     } catch {
       return [];
     }
@@ -650,7 +660,9 @@ export const dictionaryHandlers = {
       const r = d.prepare("SELECT simple_form, past, past_part FROM verb WHERE hwd_lower = ? LIMIT 1").get(
         normalizedString(params?.hwd),
       ) as { simple_form: string; past: string; past_part: string } | undefined;
-      return r ?? null;
+      return r
+        ? { simple_form: cleanCorpusText(r.simple_form), past: cleanCorpusText(r.past), past_part: cleanCorpusText(r.past_part) }
+        : null;
     } catch {
       return null;
     }
@@ -660,9 +672,10 @@ export const dictionaryHandlers = {
     const d = openDb();
     if (!d) return [];
     try {
-      return d.prepare("SELECT bad, good, info FROM errors WHERE hwd_lower = ? LIMIT 6").all(
+      const rows = d.prepare("SELECT bad, good, info FROM errors WHERE hwd_lower = ? LIMIT 6").all(
         normalizedString(params?.hwd),
       ) as { bad: string; good: string; info: string }[];
+      return rows.map((r) => ({ bad: cleanCorpusText(r.bad), good: cleanCorpusText(r.good), info: cleanCorpusText(r.info) }));
     } catch {
       return [];
     }
@@ -695,7 +708,7 @@ export const dictionaryHandlers = {
         } catch {
           /* keep empty */
         }
-        return { topic: r.topic, related };
+        return { topic: cleanCorpusText(r.topic), related: related.map(cleanCorpusText) };
       });
     } catch {
       return [];
@@ -720,7 +733,7 @@ export const dictionaryHandlers = {
       }
       return words.flatMap((w) => {
         const r = byK.get(w);
-        return r ? [{ hwd: r.hwd, pos: r.pos, def: r.def, top1000: !!r.top1000 }] : [];
+        return r ? [{ hwd: cleanCorpusText(r.hwd), pos: cleanCorpusText(r.pos), def: cleanCorpusText(r.def), top1000: !!r.top1000 }] : [];
       });
     } catch {
       return [];

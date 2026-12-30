@@ -4,47 +4,15 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
-import fs from "node:fs/promises";
-import Module from "node:module";
+import { fileURLToPath } from "node:url";
 import { boundedInteger, cleanString, normalizedQuery, normalizedString, normalizedStrings, onlineDictionarySlug } from "../main/handlers/input.ts";
+import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, "..");
 const dbPath = path.join(projectRoot, "data/led_full.sqlite");
 const db = new DatabaseSync(dbPath, { readOnly: true });
-const handlerPath = path.join(projectRoot, "main/handlers/dictionary.ts");
-const bundled = await build({
-  entryPoints: [handlerPath],
-  bundle: true,
-  platform: "node",
-  format: "cjs",
-  write: false,
-  logLevel: "silent",
-  plugins: [{
-    name: "test-backend-logger",
-    setup(builder) {
-      builder.onResolve({ filter: /^@glaze\/core\/backend$/ }, () => ({ path: "backend", namespace: "test-logger" }));
-      builder.onLoad({ filter: /.*/, namespace: "test-logger" }, () => ({
-        contents: "export const logger={info(){},warn(){},error(){}};",
-        loader: "js",
-      }));
-      builder.onLoad({ filter: /dictionary\.ts$/ }, async (args) => ({
-        contents: (await fs.readFile(args.path, "utf8")).replaceAll("import.meta.url", JSON.stringify(pathToFileURL(args.path).href)),
-        loader: "ts",
-      }));
-    },
-  }],
-});
-const handlerModule = new Module(handlerPath);
-handlerModule.filename = handlerPath;
-handlerModule.paths = Module._nodeModulePaths(path.dirname(handlerPath));
-handlerModule._compile(bundled.outputFiles[0].text, handlerPath);
-const { dictionaryHandlers, FTS_MIN_LENGTH } = handlerModule.exports as {
-  dictionaryHandlers: typeof import("../main/handlers/dictionary.ts").dictionaryHandlers;
-  FTS_MIN_LENGTH: number;
-};
+const { dictionaryHandlers, FTS_MIN_LENGTH } = await loadDictionaryHandlers();
 
 test("bounded result limits never become unbounded, fractional or exceed their cap", () => {
   const limit = (value: unknown) => boundedInteger(value, 50, 1000);
