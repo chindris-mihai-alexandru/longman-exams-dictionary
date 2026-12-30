@@ -12,6 +12,7 @@ test("decodes named, decimal and hex character references once", () => {
   // HTML5 numeric-reference rules: 0, surrogates and out-of-range become U+FFFD;
   // 0x80-0x9F remap through Windows-1252.
   assert.equal(decodeHtmlEntities("&#0; &#xD800; &#x110000; &#128; &#00000000065; &AMP;"), "\uFFFD \uFFFD \uFFFD € A &");
+  assert.equal(decodeHtmlEntities("&#65 &#x42 end"), "A B end");
   // Legacy semicolon-less references decode only on word boundaries.
   assert.equal(decodeHtmlEntities("a &amp b &lt c"), "a & b < c");
   assert.equal(decodeHtmlEntities("R & D, A&B, &foo;, AT&amp;T"), "R & D, A&B, &foo;, AT&T");
@@ -28,6 +29,9 @@ test("repairs UTF-8 text misdecoded as Latin-1/Windows-1252", () => {
   // Legitimate accents and the CD phonetic font's Â marker stay untouched.
   assert.equal(repairMojibake("café naïve £"), "café naïve £");
   assert.equal(repairMojibake(";æbÂs, \"æbes"), ";æbÂs, \"æbes");
+  // Â + a Windows-1252 C1 glyph (ž = 0x9E) is two phonetic-font characters,
+  // not a C2 9E mojibake pair (which would decode to a control character).
+  assert.equal(repairMojibake("\"neglÂžeû"), "\"neglÂžeû");
   // Real corpus sentences beyond the handler's 12-row window.
   assert.equal(cleanCorpusText("around Â£200,000 perannum"), "around £200,000 perannum");
   assert.equal(cleanCorpusText("round a cafÃ© table"), "round a café table");
@@ -38,6 +42,7 @@ test("pronunciation strips the CD phonetic delimiter without touching real brack
   assert.equal(cleanPronunciation(";wi:k\"end&lt; \"wi:kend"), ";wi:k\"end \"wi:kend");
   assert.equal(cleanPronunciation(";neûÐÊn\"waûd&lt;, \"neûÐÊnwaûd"), ";neûÐÊn\"waûd, \"neûÐÊnwaûd");
   assert.equal(cleanPronunciation(";ækë\"demûk&#60;"), ";ækë\"demûk");
+  assert.equal(cleanPronunciation("\"neglÂžeû"), "\"neglÂžeû");
   assert.equal(cleanCorpusText("a pair of brackets &lt; &gt;"), "a pair of brackets < >");
 });
 

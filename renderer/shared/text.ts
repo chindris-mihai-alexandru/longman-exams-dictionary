@@ -309,7 +309,9 @@ export function decodeHtmlEntities(input: string): string {
   if (!input.includes("&")) return input;
   const decoded = input.replace(ENTITY_RE, (match, body: string) => {
     const semicolon = match.endsWith(";");
-    if (body[0] === "#") return semicolon ? numericReplacement(body) : match;
+    // Numeric references decode even without the trailing semicolon; the
+    // digit run is already bounded by the regex.
+    if (body[0] === "#") return numericReplacement(body);
     const value = NAMED_ENTITIES[body] ?? (semicolon ? NAMED_ENTITIES[body.toLowerCase()] : undefined);
     if (value !== undefined && (semicolon || LEGACY_NO_SEMI.has(body))) return value;
     return match;
@@ -359,9 +361,13 @@ export function repairMojibake(input: string): string {
         continue;
       }
     } else if (lead === "Â") {
-      const b = continuationByte(input[i + 1]);
-      if (b !== null && (b & 0xC0) === 0x80) {
-        out += String.fromCodePoint(0x80 | (b & 0x3F));
+      // C2 xx decodes to a printable character only for xx in A0-BF. Bytes
+      // 80-9F would yield C1 control characters; in this corpus those pairs
+      // are phonetic-font codepoints (e.g. "neglÂžeû"), not mojibake, so the
+      // Windows-1252 remap must NOT apply to the two-byte C2 lead.
+      const cp = input.charCodeAt(i + 1);
+      if (cp >= 0xA0 && cp <= 0xBF) {
+        out += String.fromCodePoint(0x80 | (cp & 0x3F));
         i += 2;
         continue;
       }
