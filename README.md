@@ -84,10 +84,9 @@ bash glaze-node.sh repackage
 
 Hosted CI (`verify`) runs on every push: install, repo invariants, unit tests,
 full `tsc` against committed SDK type stubs, and esbuild bundle-ability
-for both processes. The Glaze linker exists only inside the desktop app,
-so native builds stay local — or opt in: install a self-hosted runner on
-your Mac (any Apple Silicon runner matches), set repo variable
-`MAC_RUNNER=true`, and `verify-native` runs the real `glaze-node.sh verify` there.
+for both processes. The Glaze CLI and linker exist only inside the desktop
+app (the SDK is not published to npm), so the real `glaze-node.sh verify`
+(lint, type-check, native build) runs locally before each store release.
 
 ## Data provenance
 
