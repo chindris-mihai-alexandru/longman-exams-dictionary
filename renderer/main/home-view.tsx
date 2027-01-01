@@ -4,7 +4,7 @@ import { motionModeFromPreference, shouldPlayMotion, type MotionMode } from "./m
 import { useCompactPane } from "./compact-layout";
 import { createRequestGuard } from "./request-guard";
 import { createSelectionIntent } from "./selection-intent";
-import { awardLookup } from "./gamification";
+import { awardLookup, sanitizeGamificationProgress } from "./gamification";
 import { LruCache } from "../shared/lru";
 import { htmlToPlainText } from "../shared/text";
 import { pronunciationLabel } from "../shared/phonetics";
@@ -182,12 +182,7 @@ function loadGamification(): Gamification {
   try {
     const s = localStorage.getItem("led-streak-v2");
     if (!s) return fresh;
-    const p = JSON.parse(s);
-    return {
-      ...fresh,
-      ...p,
-      seen: Array.isArray(p.seen) ? p.seen.filter((x: unknown): x is string => typeof x === "string") : [],
-    };
+    return sanitizeGamificationProgress(JSON.parse(s) as unknown, fresh);
   } catch {
     return fresh;
   }

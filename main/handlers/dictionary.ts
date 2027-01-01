@@ -186,26 +186,32 @@ function freqOf(v: unknown): string | null {
   return v === "1" || v === "2" || v === "3" ? v : null;
 }
 
-function cleanEntryText(r: Record<string, unknown>) {
+function entryRow(r: unknown): Record<string, unknown> {
+  return r && typeof r === "object" ? (r as Record<string, unknown>) : {};
+}
+
+function cleanEntryText(r: unknown) {
+  const row = entryRow(r);
   return {
-    hwd: cleanCorpusText(String(r["hwd"] ?? "")),
-    pron: cleanPronunciation(String(r["pron"] ?? "")),
-    pos: cleanCorpusText(String(r["pos"] ?? "")),
-    def: cleanCorpusText(String(r["def"] ?? "")),
+    hwd: cleanCorpusText(String(row["hwd"] ?? "")),
+    pron: cleanPronunciation(String(row["pron"] ?? "")),
+    pos: cleanCorpusText(String(row["pos"] ?? "")),
+    def: cleanCorpusText(String(row["def"] ?? "")),
   };
 }
 
-function rowToEntry(r: Record<string, unknown>): Entry {
-  const html = String(r["html"] ?? "");
+function rowToEntry(r: unknown): Entry {
+  const row = entryRow(r);
+  const html = String(row["html"] ?? "");
   return {
-    ...cleanEntryText(r),
+    ...cleanEntryText(row),
     html,
     previewId: validPreviewId(html),
     // Single definition of "Top 1000": in the most frequent spoken or
     // written band. Derived from the same freq columns the badges show.
-    top1000: freqOf(r["freqS"]) === "1" || freqOf(r["freqW"]) === "1",
-    freqS: freqOf(r["freqS"]),
-    freqW: freqOf(r["freqW"]),
+    top1000: freqOf(row["freqS"]) === "1" || freqOf(row["freqW"]) === "1",
+    freqS: freqOf(row["freqS"]),
+    freqW: freqOf(row["freqW"]),
   };
 }
 
@@ -270,9 +276,12 @@ function loadJson(): Entry[] {
   for (const p of candidates) {
     try {
       if (fs.existsSync(p)) {
-        const raw = JSON.parse(fs.readFileSync(p, "utf-8")) as Omit<Entry, "previewId">[];
-        // Same conversion as SQLite rows, so the fallback serves identical text.
-        jsonCache = raw.map((e) => rowToEntry(e as unknown as Record<string, unknown>));
+        const parsed = JSON.parse(fs.readFileSync(p, "utf-8")) as unknown;
+        if (!Array.isArray(parsed)) throw new Error("entries JSON is not an array");
+        // Same conversion as SQLite rows, so the fallback serves identical
+        // text. rowToEntry tolerates malformed rows instead of losing the
+        // whole fallback corpus to one bad entry.
+        jsonCache = parsed.map((e) => rowToEntry(e));
         jsonLower = jsonCache.map((e) => e.hwd.toLowerCase());
         logger.info("dictionary", `JSON fallback: ${jsonCache.length} entries from ${p}`);
         return jsonCache;

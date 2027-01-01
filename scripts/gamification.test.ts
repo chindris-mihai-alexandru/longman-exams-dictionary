@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { awardLookup, type GamificationProgress } from "../renderer/main/gamification.ts";
+import { awardLookup, sanitizeGamificationProgress, type GamificationProgress } from "../renderer/main/gamification.ts";
 
 const today = "Sun Sep 27 2026";
 const fresh = (): GamificationProgress => ({ count: 1, lastDate: today, xp: 0, level: 1, seen: [] });
@@ -32,6 +32,20 @@ test("level-up on an ordinary new word uses achievement cue", () => {
   const result = awardLookup(previous, "new word", today);
   assert.equal(result?.progress.level, 2);
   assert.equal(result?.cue, "achievement");
+});
+
+test("persisted progress is sanitized before it can reach the UI", () => {
+  const clean = sanitizeGamificationProgress(
+    { count: "many", xp: 120.9, level: 999, lastDate: "not-a-date", seen: [" Apple ", "apple", "", 7, "banana", "x".repeat(300)] },
+    fresh(),
+  );
+  assert.equal(clean.xp, 120);
+  assert.equal(clean.level, 3);
+  assert.equal(clean.count, 1);
+  assert.equal(clean.lastDate, today);
+  assert.deepEqual(clean.seen, ["apple", "banana"]);
+  assert.deepEqual(sanitizeGamificationProgress(null, fresh()), fresh());
+  assert.deepEqual(sanitizeGamificationProgress({ xp: -5, count: Number.NaN, seen: "nope" }, fresh()), fresh());
 });
 
 test("blank lookups and revisits never produce a reward cue", () => {

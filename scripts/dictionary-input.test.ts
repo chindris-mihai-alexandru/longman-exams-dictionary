@@ -5,7 +5,7 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundedInteger, cleanString, normalizedQuery, normalizedString, normalizedStrings, onlineDictionarySlug } from "../main/handlers/input.ts";
+import { boundedInteger, cleanString, normalizedQuery, normalizedString, normalizedStrings, onlineDictionarySlug, sanitizeWordList } from "../main/handlers/input.ts";
 import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +58,15 @@ test("normalized strings reject wrong IPC types and preserve wildcard literals s
   const query = normalizedString("%_\\");
   const escaped = query.replace(/[%_\\]/g, (c) => `\\${c}`) + "%";
   assert.equal(db.prepare("SELECT count(*) AS n FROM entries WHERE hwd_lower LIKE ? ESCAPE '\\'").get(escaped).n, 0);
+});
+
+test("persisted word lists are trimmed, de-duplicated case-insensitively and capped", () => {
+  assert.deepEqual(sanitizeWordList("not-an-array", 10), []);
+  assert.deepEqual(sanitizeWordList([" Apple ", "apple", "", "  ", 7, null, "Banana", "banana"], 10), ["Apple", "Banana"]);
+  assert.deepEqual(sanitizeWordList(["x".repeat(257), "ok"], 10), ["ok"]);
+  assert.deepEqual(sanitizeWordList(["a", "b", "c"], 2), ["a", "b"]);
+  assert.deepEqual(sanitizeWordList(["a"], 0), []);
+  assert.deepEqual(sanitizeWordList(["a"], Number.NaN), []);
 });
 
 test("word arrays ignore malformed members, deduplicate and respect SQLite parameter cap", () => {
