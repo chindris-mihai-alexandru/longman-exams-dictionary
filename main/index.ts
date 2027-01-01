@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
-import { app, BrowserWindow, Menu, logger, initDevToolsButtonState } from "@glaze/core/backend";
+import { app, BrowserWindow, Menu, clipboard, globalShortcut, logger, initDevToolsButtonState } from "@glaze/core/backend";
 
 import { registerHandlers } from "./handlers/index.js";
 import { getPreloadPath, getWindowUrl } from "./windows/window-paths.js";
@@ -142,6 +142,27 @@ async function createMainWindow() {
   });
 }
 
+// ── Quick lookup (copy a word anywhere, press ⌘⌥Space) ────────────────
+// The Glaze SDK exposes no cross-app selection reading, so the clipboard is
+// the lookup surface: whatever the user copied most recently is looked up
+// when the shortcut fires. Text is first-line only, capped like IPC input.
+const QUICK_LOOKUP_ACCELERATOR = "CommandOrControl+Alt+Space";
+
+async function quickLookup(): Promise<void> {
+  try {
+    const text = (clipboard.readText().split(/\r?\n/)[0] ?? "").trim().slice(0, 256);
+    if (!mainWindow || mainWindow.isDestroyed()) await createMainWindow();
+    mainWindow?.show();
+    mainWindow?.focus();
+    if (text) {
+      // A freshly created window's renderer may not be subscribed yet.
+      setTimeout(() => mainWindow?.webContents.send("quick-lookup", text), 400);
+    }
+  } catch (error) {
+    logger.error("main", "Quick lookup failed", error);
+  }
+}
+
 // ── Application menu ──────────────────────────────────────────────────
 async function setupApplicationMenu() {
   await initDevToolsButtonState();
@@ -200,6 +221,7 @@ app.on("activate", (hasVisibleWindows) => {
 });
 
 app.on("before-quit", () => {
+  globalShortcut.unregisterAll();
   logger.info("main", "App before-quit, cleaning up...");
 });
 
@@ -220,6 +242,13 @@ app.whenReady().then(async () => {
   await appAiDevHarness?.runAppAiAutotest();
 
   await setupApplicationMenu();
+
+  const shortcutOk = await globalShortcut.register(QUICK_LOOKUP_ACCELERATOR, () => {
+    void quickLookup();
+  });
+  if (!shortcutOk) {
+    logger.warn("main", `Quick lookup shortcut unavailable: ${QUICK_LOOKUP_ACCELERATOR}`);
+  }
 
   createMainWindow()
     .then(() => {

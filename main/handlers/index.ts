@@ -31,6 +31,7 @@ export function registerHandlers(): void {
     if (typeof p?.hwd === "string") return dictionaryHandlers.getEntry({ hwd: p.hwd });
     return dictionaryHandlers.getEntry(p);
   });
+  ipcMain.handle("dictionary:suggest", async (_e, p: { query?: unknown } | null) => dictionaryHandlers.suggest(p));
   ipcMain.handle("dictionary:stats", async () => dictionaryHandlers.stats());
   ipcMain.handle("dictionary:image", async (_e, p: { id?: unknown } | null) => dictionaryHandlers.image(p));
   ipcMain.handle("dictionary:audio", async (_e, p: { hwd?: unknown } | null) => dictionaryHandlers.audio(p));
