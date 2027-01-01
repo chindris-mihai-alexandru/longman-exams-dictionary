@@ -2227,7 +2227,7 @@ export function HomeView() {
           <ScrollArea
             className="glass-toolbar"
             toolbar={
-              <div className="px-3 pb-3 pt-2 solid-pane-header">
+              <div className="px-3 pb-2 pt-2 solid-pane-header">
                 {/* NOTE: title/subtitle props are ignored whenever a custom
                     toolbar is passed (Glaze renders one or the other) — so the
                     heading lives here explicitly, or it never shows. */}
@@ -2326,6 +2326,7 @@ export function HomeView() {
               <>
               <List.Root
                 items={results}
+                className="pt-0"
                 selectedItem={selected}
                 onSelectedItemChange={(item) => {
                   const picked = item as unknown as SearchResult;
