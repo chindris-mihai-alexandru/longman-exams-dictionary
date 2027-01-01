@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { appHandlers } from "./app.js";
 import { dictionaryHandlers } from "./dictionary.js";
 import { libraryHandlers } from "./library.js";
-import { getSettingsWindow, openSettingsWindow } from "../windows/settings-window.js";
 import { ipcMain, logger } from "@glaze/core/backend";
 import { onlineDictionarySlug } from "./input.js";
 
@@ -20,14 +19,6 @@ export function registerHandlers(): void {
 
   ipcMain.handle("app:getProjectPath", async () => {
     return path.join(__dirname, "..", "..");
-  });
-
-  ipcMain.handle("window:openSettings", async () => {
-    await openSettingsWindow();
-  });
-
-  ipcMain.handle("window:closeSettings", async () => {
-    getSettingsWindow()?.close();
   });
 
   // Dictionary handlers — native replacement for LED Windows app

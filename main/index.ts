@@ -12,7 +12,6 @@ import { app, BrowserWindow, Menu, logger, initDevToolsButtonState } from "@glaz
 
 import { registerHandlers } from "./handlers/index.js";
 import { getPreloadPath, getWindowUrl } from "./windows/window-paths.js";
-import { openSettingsWindow } from "./windows/settings-window.js";
 
 // Get directory paths
 const __filename = fileURLToPath(import.meta.url);
@@ -152,13 +151,6 @@ async function setupApplicationMenu() {
       submenu: [
         { role: "about" },
         { type: "separator" },
-        {
-          label: "Settings…",
-          icon: "gearshape",
-          accelerator: "Command+,",
-          click: async () => await openSettingsWindow(),
-        },
-        { type: "separator" },
         { role: "services" },
         { type: "separator" },
         { role: "hide" },
@@ -174,7 +166,7 @@ async function setupApplicationMenu() {
     { role: "windowMenu" },
   ]);
   Menu.setApplicationMenu(menu);
-  logger.info("main", "Application menu configured with Settings");
+  logger.info("main", "Application menu configured");
 }
 
 // ── Lifecycle events ──────────────────────────────────────────────────
