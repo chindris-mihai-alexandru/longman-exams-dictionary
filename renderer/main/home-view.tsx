@@ -7,6 +7,7 @@ import { createSelectionIntent } from "./selection-intent";
 import { awardLookup } from "./gamification";
 import { LruCache } from "../shared/lru";
 import { htmlToPlainText } from "../shared/text";
+import { pronunciationLabel } from "../shared/phonetics";
 import {
   Button,
   Input,
@@ -769,9 +770,9 @@ function EntryDetail({ entry, saved, onToggleSave, study, streak, showConfetti, 
           </Text>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {entry.pos && <Badge color="secondary" className="font-mono">{entry.pos}</Badge>}
-            {entry.pron && (
+            {pronunciationLabel(entry.pron) && (
               <Badge color="secondary" className="font-mono">
-                /{entry.pron}/
+                {pronunciationLabel(entry.pron)}
               </Badge>
             )}
             {entry.top1000 && <Badge color="secondary">Top 1000</Badge>}
@@ -2256,7 +2257,9 @@ export function HomeView() {
                 }}
                 getItemKey={(r: SearchResult) => String(r.id)}
               >
-                {results.map((r) => (
+                {results.map((r) => {
+                  const pronLabel = pronunciationLabel(r.pron, 32);
+                  return (
                   <List.Item key={r.id} item={r as any}>
                     <List.ItemContent>
                       <List.ItemTitle className="flex items-center gap-1.5">
@@ -2268,15 +2271,19 @@ export function HomeView() {
                         )}
                       </List.ItemTitle>
                       <List.ItemDescription className="line-clamp-2">
-                        <span className="font-mono text-tertiary">/{r.pron.slice(0, 32)}/</span>
-                        {r.def ? ` · ${r.def}` : ""}
+                        {pronLabel && (
+                          <span className="font-mono text-tertiary">{pronLabel}</span>
+                        )}
+                        {pronLabel && r.def ? " · " : ""}
+                        {r.def ?? ""}
                       </List.ItemDescription>
                     </List.ItemContent>
                     <List.ItemAccessory>
                       <BookOpenIcon className="size-3.5 text-quaternary" />
                     </List.ItemAccessory>
                   </List.Item>
-                ))}
+                  );
+                })}
               </List.Root>
               {results.length >= dictVisible && (
                 <div className="p-3">

@@ -62,3 +62,13 @@ export function phoneticToIpa(input: string): string {
   // never shows double spaces or leading/trailing whitespace.
   return mapped.replace(/[ \t]+/g, " ").trim();
 }
+
+// The UI wraps transcriptions in slashes. Input is already cleaned IPA from
+// the backend; returns "" for empty/delimiter-only rows so callers can hide
+// the badge or list preview entirely.
+export function pronunciationLabel(pron: string | null | undefined, maxLength?: number): string {
+  let p = (pron ?? "").trim();
+  if (!p) return "";
+  if (maxLength && p.length > maxLength) p = p.slice(0, maxLength).trimEnd();
+  return `/${p}/`;
+}

@@ -4,7 +4,7 @@ import test from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanCorpusText, cleanPronunciation, decodeHtmlEntities, htmlToPlainText, repairMojibake } from "../renderer/shared/text.ts";
-import { phoneticToIpa } from "../renderer/shared/phonetics.ts";
+import { phoneticToIpa, pronunciationLabel } from "../renderer/shared/phonetics.ts";
 import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -64,6 +64,11 @@ test("pronunciation converts the Longman font codepage to readable IPA", () => {
   assert.equal(cleanPronunciation("\"pë|st;ho:|ldë"), "ˈpəʊstˌhəʊldə");
   // Already-IPA input passes through unchanged.
   assert.equal(phoneticToIpa("ˌækəˈdemɪk"), "ˌækəˈdemɪk");
+  // Slash label hides empty/delimiter-only rows and honors the preview cap.
+  assert.equal(pronunciationLabel("ˌækəˈdemɪk"), "/ˌækəˈdemɪk/");
+  assert.equal(pronunciationLabel(""), "");
+  assert.equal(pronunciationLabel(null), "");
+  assert.equal(pronunciationLabel("ˌwiːkˈend ˈwiːkend", 10), "/ˌwiːkˈend/");
   // Defs describing angle brackets are unaffected by pronunciation rules.
   assert.equal(cleanCorpusText("a pair of brackets &lt; &gt;"), "a pair of brackets < >");
 });
