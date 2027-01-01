@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.ci.json","compilerOptions":{"types":["node"],"lib":["ES2022","DOM","DOM.Iterable"],"noEmit":true},"include":["scripts","renderer/shared","renderer/main/gamification.ts","renderer/main/verb-forms.ts","renderer/main/motion.ts","renderer/main/compact-layout.ts","renderer/main/request-guard.ts","renderer/main/selection-intent.ts","main/handlers/input.ts"]}

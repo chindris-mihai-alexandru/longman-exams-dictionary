@@ -13,6 +13,8 @@
     "dev:renderer": "sh ./glaze-node.sh dev:renderer",
     "lint": "sh ./glaze-node.sh lint",
     "type-check": "sh ./glaze-node.sh type-check",
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "test": "tsx --test scripts/*.test.ts",
     "format": "sh ./glaze-node.sh format",
     "verify": "sh ./glaze-node.sh verify --json",
     "launch": "sh ./glaze-node.sh launch --wait --json",
