@@ -2,6 +2,7 @@
 // Encodes the project's red lines as executable assertions.
 /* global console, process */
 import { readdirSync, readFileSync, existsSync, openSync, readSync, closeSync } from "node:fs";
+import { Buffer } from "node:buffer";
 import { DatabaseSync } from "node:sqlite";
 
 // A fresh clone without `git lfs pull` leaves a text pointer at this path;

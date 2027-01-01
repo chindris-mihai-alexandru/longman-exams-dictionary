@@ -56,7 +56,9 @@ export async function getWindowUrl(htmlFileName: string): Promise<string> {
   // BUILD_ROOT is build/, so we go one level up to reach the project root
   const devServerHostFile = path.join(BUILD_ROOT, "..", ".devserverhost");
 
-  if (fs.existsSync(devServerHostFile)) {
+  // The dev-server redirect is a development convenience only: a stray
+  // .devserverhost next to a packaged build must never reroute the app.
+  if (process.env.NODE_ENV !== "production" && fs.existsSync(devServerHostFile)) {
     try {
       const devServerHost = (await fs.promises.readFile(devServerHostFile, "utf-8")).trim();
       if (devServerHost) {

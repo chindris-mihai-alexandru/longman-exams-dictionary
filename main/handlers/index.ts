@@ -64,5 +64,5 @@ export function registerHandlers(): void {
     return true;
   });
 
-  logger.info("handlers", "✓ IPC handlers registered (app + dictionary)");
+  logger.info("handlers", "✓ IPC handlers registered (app + dictionary + library)");
 }
