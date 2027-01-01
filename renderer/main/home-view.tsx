@@ -2121,13 +2121,13 @@ export function HomeView() {
         filters: [{ name: "Anki TSV", extensions: ["tsv"] }],
       });
       if (!picked || picked.canceled || !picked.filePath) return;
-      const r = await invoke<{ ok: boolean; exported: number; skipped: number }>("library:exportSavedToFile", { path: picked.filePath });
+      const r = await invoke<{ ok: boolean; exported: number; skipped: number; error?: string }>("library:exportSavedToFile", { path: picked.filePath });
       if (r?.ok) {
         toast.success(
           `Exported ${r.exported} saved word${r.exported === 1 ? "" : "s"} for Anki${r.skipped ? ` (${r.skipped} skipped — no entry)` : ""}`,
         );
       } else {
-        toast.error("Export failed — no saved words matched entries");
+        toast.error(r?.error ? `Export failed — ${r.error}` : "Export failed — no saved words matched entries");
       }
     } catch (e) {
       toast.error(String(e));
@@ -2288,11 +2288,11 @@ export function HomeView() {
                         </div>
                         <div className="flex gap-1.5 mt-1.5">
                           {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
-                            <Button size="small" onClick={startReview}>
+                            <Button size="small" variant="transparent" onClick={startReview}>
                               {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
                             </Button>
                           ) : null}
-                          <Button size="small" variant="muted" onClick={() => void exportSaved()}>
+                          <Button size="small" variant="transparent" onClick={() => void exportSaved()}>
                             <DownloadIcon className="size-3.5" /> Export for Anki
                           </Button>
                         </div>
