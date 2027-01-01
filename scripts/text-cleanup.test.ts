@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanCorpusText, cleanPronunciation, decodeHtmlEntities, htmlToPlainText, repairMojibake } from "../renderer/shared/text.ts";
+import { phoneticToIpa } from "../renderer/shared/phonetics.ts";
 import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const { dictionaryHandlers } = await loadDictionaryHandlers();
 
@@ -37,13 +43,47 @@ test("repairs UTF-8 text misdecoded as Latin-1/Windows-1252", () => {
   assert.equal(cleanCorpusText("round a cafÃ© table"), "round a café table");
 });
 
-test("pronunciation strips the CD phonetic delimiter without touching real brackets in defs", () => {
-  assert.equal(cleanPronunciation(";ækë\"demûk&lt;"), ";ækë\"demûk");
-  assert.equal(cleanPronunciation(";wi:k\"end&lt; \"wi:kend"), ";wi:k\"end \"wi:kend");
-  assert.equal(cleanPronunciation(";neûÐÊn\"waûd&lt;, \"neûÐÊnwaûd"), ";neûÐÊn\"waûd, \"neûÐÊnwaûd");
-  assert.equal(cleanPronunciation(";ækë\"demûk&#60;"), ";ækë\"demûk");
-  assert.equal(cleanPronunciation("\"neglÂžeû"), "\"neglÂžeû");
+test("pronunciation converts the Longman font codepage to readable IPA", () => {
+  assert.equal(cleanPronunciation(";ækë\"demûk&lt;"), "ˌækəˈdemɪk");
+  assert.equal(cleanPronunciation(";wi:k\"end&lt; \"wi:kend"), "ˌwiːkˈend ˈwiːkend");
+  assert.equal(cleanPronunciation(";neûÐÊn\"waûd&lt;, \"neûÐÊnwaûd"), "ˌneɪʃənˈwaɪd, ˈneɪʃənwaɪd");
+  assert.equal(cleanPronunciation(";ækë\"demûk&#60;"), "ˌækəˈdemɪk");
+  assert.equal(cleanPronunciation("\"neglÂžeû"), "ˈneɡlɪʒeɪ");
+  assert.equal(cleanPronunciation("ë\"bûlÂti"), "əˈbɪlɪti");
+  assert.equal(cleanPronunciation("\"eûbÊl"), "ˈeɪbəl");
+  assert.equal(cleanPronunciation("\"æktrÂs"), "ˈæktrɪs");
+  assert.equal(cleanPronunciation("\"ãkjÁpënsi"), "ˈɒkjʊpənsi");
+  assert.equal(cleanPronunciation("\"æbdžekt"), "ˈæbdʒekt");
+  assert.equal(cleanPronunciation("ë\"bãlûÐ"), "əˈbɒlɪʃ");
+  assert.equal(cleanPronunciation("\"i:Øë"), "ˈiːθə");
+  assert.equal(cleanPronunciation(";eû \"Øri:&lt;"), "ˌeɪ ˈθriː");
+  assert.equal(cleanPronunciation("yä:\"hu:"), "jɑːˈhuː");
+  assert.equal(cleanPronunciation("\"li:óëlaûz"), "ˈliːɡəlaɪz");
+  assert.equal(cleanPronunciation("ba|t"), "baʊt");
+  assert.equal(cleanPronunciation("të\"mä:të|"), "təˈmɑːtəʊ");
+  assert.equal(cleanPronunciation("\"pë|st;ho:|ldë"), "ˈpəʊstˌhəʊldə");
+  // Already-IPA input passes through unchanged.
+  assert.equal(phoneticToIpa("ˌækəˈdemɪk"), "ˌækəˈdemɪk");
+  // Defs describing angle brackets are unaffected by pronunciation rules.
   assert.equal(cleanCorpusText("a pair of brackets &lt; &gt;"), "a pair of brackets < >");
+});
+
+test("every real corpus pronunciation converts to IPA with no legacy codepoints left", () => {
+  const db = new DatabaseSync(path.join(projectRoot, "data/led_full.sqlite"), { readOnly: true });
+  try {
+    // Legacy font keys that must never survive conversion (plain ASCII letters
+    // and already-valid IPA like æ/ð are intentionally not listed).
+    const legacy = /[;"'|:ûëÂÊÁãšéîäÅØÐžó{á&<>]/;
+    const rows = db.prepare("SELECT pron FROM entries WHERE pron IS NOT NULL AND pron <> ''").all() as { pron: string }[];
+    assert.ok(rows.length > 29_000, `expected the populated-pronunciation corpus, got ${rows.length}`);
+    for (const { pron } of rows) {
+      const ipa = cleanPronunciation(pron);
+      assert.ok(!legacy.test(ipa), `legacy key survived in ${JSON.stringify(pron)} -> ${JSON.stringify(ipa)}`);
+      assert.equal(cleanPronunciation(ipa), ipa, `conversion not idempotent for ${JSON.stringify(ipa)}`);
+    }
+  } finally {
+    db.close();
+  }
 });
 
 test("extracts plain text from CD markup and decodes entities", () => {
@@ -57,8 +97,8 @@ test("real corpus handlers never leak entities or mojibake into plain text", asy
   assert.equal(brackets?.def, "a pair of brackets < > used for enclosing information");
 
   const academic = await dictionaryHandlers.getEntry({ hwd: "academic" });
-  assert.equal(academic?.pron, ";ækë\"demûk");
-  assert.ok(!academic?.pron.includes("<"));
+  assert.equal(academic?.pron, "ˌækəˈdemɪk");
+  assert.ok(!/[;"'|:ûëÂÊÁãšéîäÅØÐžó{á]/.test(academic?.pron ?? ""));
 
   const ae = await dictionaryHandlers.getEntry({ hwd: "A & E" });
   assert.ok(ae);

@@ -2,6 +2,8 @@
 // Used by the backend (before IPC) and the renderer (when extracting text from
 // entry HTML), so both processes decode the same way and never double-decode.
 
+import { phoneticToIpa } from "./phonetics.js";
+
 // HTML 4.01 named character references (plus apos). Covers every named entity
 // present in the corpus and Guide pages; numeric references are handled below
 // for anything outside this table.
@@ -392,11 +394,14 @@ export function cleanCorpusText(input: string): string {
 }
 
 // In PRON spans, "<" (escaped by the CD as &lt;) is a phonetic-font delimiter
-// between pronunciations, not display text: drop it once decoded so the badge
-// never shows "&lt;" or a stray "<". Defs genuinely describing angle brackets
-// go through cleanCorpusText and keep their "<" and ">".
+// between pronunciations, not display text: drop it before/after decoding so
+// the badge never shows "&lt;" or a stray "<". Defs genuinely describing
+// angle brackets go through cleanCorpusText and keep their "<" and ">".
+// Mojibake repair is deliberately skipped: the Latin-1 phonetic codepoints
+// (Â, ã, ë …) are the font encoding, not UTF-8-as-Latin-1 corruption.
 export function cleanPronunciation(input: string): string {
-  return cleanCorpusText(input).replace(/<(?=\s|,|$)/g, "");
+  const decoded = decodeHtmlEntities(input.replace(/&lt;/gi, ""));
+  return phoneticToIpa(decoded.replace(/<(?=\s|,|$)/g, ""));
 }
 
 // Strip CD markup/HTML tags and decode the remaining text for React text nodes.
