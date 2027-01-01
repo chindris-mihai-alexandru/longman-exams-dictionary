@@ -62,6 +62,11 @@ test("pronunciation converts the Longman font codepage to readable IPA", () => {
   assert.equal(cleanPronunciation("ba|t"), "baʊt");
   assert.equal(cleanPronunciation("të\"mä:të|"), "təˈmɑːtəʊ");
   assert.equal(cleanPronunciation("\"pë|st;ho:|ldë"), "ˈpəʊstˌhəʊldə");
+  // Placeholder punctuation rows (phrase entries with no real transcription)
+  // collapse to no pronunciation so the UI hides the badge.
+  assert.equal(cleanPronunciation('á. ". .'), "");
+  assert.equal(cleanPronunciation('.". .'), "");
+  assert.equal(cleanPronunciation('. ".'), "");
   // Already-IPA input passes through unchanged.
   assert.equal(phoneticToIpa("ˌækəˈdemɪk"), "ˌækəˈdemɪk");
   // Slash label hides empty/delimiter-only rows and honors the preview cap.
@@ -84,6 +89,7 @@ test("every real corpus pronunciation converts to IPA with no legacy codepoints 
     for (const { pron } of rows) {
       const ipa = cleanPronunciation(pron);
       assert.ok(!legacy.test(ipa), `legacy key survived in ${JSON.stringify(pron)} -> ${JSON.stringify(ipa)}`);
+      assert.ok(!ipa.includes("."), `placeholder period survived in ${JSON.stringify(pron)} -> ${JSON.stringify(ipa)}`);
       assert.equal(cleanPronunciation(ipa), ipa, `conversion not idempotent for ${JSON.stringify(ipa)}`);
     }
   } finally {

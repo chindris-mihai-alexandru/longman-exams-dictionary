@@ -401,7 +401,12 @@ export function cleanCorpusText(input: string): string {
 // (Â, ã, ë …) are the font encoding, not UTF-8-as-Latin-1 corruption.
 export function cleanPronunciation(input: string): string {
   const decoded = decodeHtmlEntities(input.replace(/&lt;/gi, ""));
-  return phoneticToIpa(decoded.replace(/<(?=\s|,|$)/g, ""));
+  const ipa = phoneticToIpa(decoded.replace(/<(?=\s|,|$)/g, ""));
+  // Four phrase entries (e.g. "duvet day") carry UI placeholder punctuation
+  // ('. ". .') where a transcription should be; the CD never uses periods in
+  // real pron fields, so treat those rows as having no pronunciation.
+  if (ipa.includes(".")) return "";
+  return ipa;
 }
 
 // Strip CD markup/HTML tags and decode the remaining text for React text nodes.
