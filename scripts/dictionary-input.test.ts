@@ -188,4 +188,13 @@ test("production image handler safely serves an existing real JPEG and rejects t
   assert.equal(await dictionaryHandlers.image({ id: 42 }), null);
 });
 
+test("stats handler counts entries and topics-with-related-words from the corpus", async () => {
+  const stats = await dictionaryHandlers.stats();
+  const entries = (db.prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n;
+  const topics = (db.prepare("SELECT count(*) AS n FROM topics WHERE json_array_length(related) > 0").get() as { n: number }).n;
+  assert.equal(stats.totalEntries, entries);
+  assert.equal(stats.totalTopics, topics);
+  assert.ok(topics > 0 && topics < 866, "topic count excludes empty topics");
+});
+
 test.after(() => db.close());

@@ -471,8 +471,17 @@ export const dictionaryHandlers = {
 
   stats: async () => {
     const d = openDb();
-    const total = d ? (d.prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n : loadJson().length;
-    return { totalEntries: total };
+    if (!d) return { totalEntries: loadJson().length, totalTopics: null };
+    const total = (d.prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n;
+    // Topics with related words — the number the UI actually lists (the
+    // Coach filters empty topics). Null when JSON1 is unavailable.
+    let totalTopics: number | null = null;
+    try {
+      totalTopics = (d.prepare("SELECT count(*) AS n FROM topics WHERE json_array_length(related) > 0").get() as { n: number }).n;
+    } catch {
+      totalTopics = null;
+    }
+    return { totalEntries: total, totalTopics };
   },
 
   image: async (params: { id?: unknown } | null): Promise<string | null> => {

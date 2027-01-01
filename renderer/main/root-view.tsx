@@ -13,7 +13,6 @@ export function RootView() {
   // Cleanup IPC connection on unmount
   React.useEffect(() => {
     return () => {
-      console.log("[RootView] cleanup - disconnecting IPC client");
       window.glazeAPI?.glaze?.ipc?.disconnect();
     };
   }, []);

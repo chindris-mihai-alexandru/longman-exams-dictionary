@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useMemo, useRef, type RefObject, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback, type RefObject, type ReactNode } from "react";
 import { groupVerbForms } from "./verb-forms";
 import { motionModeFromPreference, shouldPlayMotion, type MotionMode } from "./motion";
 import { useCompactPane } from "./compact-layout";
@@ -125,6 +125,7 @@ function fetchEntry(id: number): Promise<Entry | null> {
 }
 type Stats = {
   totalEntries: number;
+  totalTopics: number | null;
 };
 
 type Gamification = { count: number; lastDate: string; xp: number; level: number; seen: string[] };
@@ -506,6 +507,7 @@ function SearchInput({
       )}
       <Input
         ref={inputRef as never}
+        aria-label={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -567,7 +569,7 @@ function DictionaryTabs({
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const [thumb, setThumb] = useState({ left: 0, width: 0, ready: false });
   const target = activeTab;
-  useLayoutEffect(() => {
+  const measureThumb = useCallback(() => {
     const root = tabsRef.current;
     if (!root) return;
     const wrap = root.querySelector(`[data-tab="${target}"]`) as HTMLElement | null;
@@ -578,19 +580,12 @@ function DictionaryTabs({
     setThumb({ left: r.left - base.left, width: r.width, ready: true });
   }, [target]);
   useLayoutEffect(() => {
-    const onResize = () => {
-      const root = tabsRef.current;
-      if (!root) return;
-      const wrap = root.querySelector(`[data-tab="${target}"]`) as HTMLElement | null;
-      const el = (wrap?.firstElementChild as HTMLElement | null) ?? wrap;
-      if (!el) return;
-      const base = root.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      setThumb({ left: r.left - base.left, width: r.width, ready: true });
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [target]);
+    measureThumb();
+  }, [measureThumb]);
+  useLayoutEffect(() => {
+    window.addEventListener("resize", measureThumb);
+    return () => window.removeEventListener("resize", measureThumb);
+  }, [measureThumb]);
   return (
     <Toolbar>
       <ToolbarRow className="led-main-toolbar-row">
@@ -2094,7 +2089,7 @@ export function HomeView() {
             {[
               [stats ? stats.totalEntries.toLocaleString() : "…", "dictionary headwords"],
               ["450,000+", "corpus examples"],
-              ["762", "exam study topics"],
+              [(stats?.totalTopics ?? 762).toLocaleString(), "exam study topics"],
               ["5", "exam guides"],
             ].map(([n, label]) => (
               <div key={label} className="rounded-xl bg-well border border-separator px-3 py-2.5">
@@ -2365,7 +2360,9 @@ export function HomeView() {
       <div className="app-footer h-7 shrink-0 border-t border-separator bg-panel flex items-center px-3 text-small text-tertiary gap-2">
         <GraduationCapIcon className="size-3.5" aria-hidden="true" />
         <Text variant="small" color="tertiary" truncate>
-          42,380 headwords · 762 exam study topics
+          {stats
+            ? `${stats.totalEntries.toLocaleString()} headwords · ${(stats.totalTopics ?? 762).toLocaleString()} exam study topics`
+            : "42,380 headwords · 762 exam study topics"}
         </Text>
         <div className="flex-1" />
         <Text variant="small" color="quaternary">Independent edition · Fully offline</Text>
