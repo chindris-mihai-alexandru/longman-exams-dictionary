@@ -20,12 +20,12 @@ updates:
         update-types:
           - "minor"
           - "patch"
-      development-patch:
+      # Development tooling moves fast and never ships; one grouped PR per
+      # week is reviewable, seven individual majors are not.
+      development-dependencies:
         patterns:
           - "*"
         dependency-type: "development"
-        update-types:
-          - "patch"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -34,3 +34,7 @@ updates:
       time: "06:00"
       timezone: "Europe/Bucharest"
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"
