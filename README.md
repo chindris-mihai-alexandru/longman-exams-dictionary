@@ -52,22 +52,37 @@ Unofficial native macOS port of the classic **Longman Exams Dictionary CD-ROM (2
 
 ```
 ./
-├── main/handlers/
-│   ├── dictionary.ts            # SQLite search, entries and Guide backend
-│   ├── input.ts                 # bounded IPC input normalization
-│   └── library.ts               # history and saved words
-├── renderer/main/
-│   ├── home-view.tsx            # Dictionary, Exams Coach and Guide
-│   ├── compact-layout.ts        # responsive list/detail panes
-│   ├── motion.ts                # system Reduce Motion preference
-│   ├── request-guard.ts         # stale async request protection
-│   ├── selection-intent.ts      # one-shot selection tracking
-│   └── verb-forms.ts            # duplicate verb-form grouping
-├── renderer/styles.css          # Pearson/Longman styling
+├── main/
+│   ├── index.ts                 # window lifecycle + application menu
+│   ├── handlers/
+│   │   ├── dictionary.ts        # SQLite search, entries and Guide backend
+│   │   ├── input.ts             # bounded IPC input normalization
+│   │   ├── library.ts           # history and saved words
+│   │   ├── app.ts               # package info for framework components
+│   │   └── index.ts             # IPC registration (+ online bridge)
+│   └── windows/                 # window URL/preload resolution
+├── renderer/
+│   ├── main/
+│   │   ├── home-view.tsx        # Dictionary, Exams Coach and Guide
+│   │   ├── router.tsx           # routes (+ root-view theme/IPC shell)
+│   │   ├── compact-layout.ts    # responsive list/detail panes
+│   │   ├── gamification.ts      # streak/XP progression (+ sanitizing)
+│   │   ├── motion.ts            # system Reduce Motion preference
+│   │   ├── request-guard.ts     # stale async request protection
+│   │   ├── selection-intent.ts  # one-shot selection tracking
+│   │   └── verb-forms.ts        # duplicate verb-form grouping
+│   ├── shared/
+│   │   ├── text.ts              # entity decoding + mojibake repair
+│   │   ├── phonetics.ts         # CD phonetic-font codepoints → IPA
+│   │   └── lru.ts               # bounded caches
+│   └── styles.css               # Pearson/Longman styling
 ├── data/led_full.sqlite         # recovered corpus (Git LFS)
 ├── data/help/*.htm              # Guide pages
 ├── data/images/ and data/audio/ # illustrations + pronunciation
-└── scripts/*.test.ts            # unit and real-corpus handler tests
+└── scripts/
+    ├── verify.mjs               # portable repo invariants (CI)
+    ├── dictionary-handler-fixture.ts  # loads real handlers in tests
+    └── *.test.ts                # unit and real-corpus handler tests
 ```
 
 ## Setup
@@ -76,6 +91,8 @@ Unofficial native macOS port of the classic **Longman Exams Dictionary CD-ROM (2
 git lfs install         # once per machine
 git lfs pull            # fetch the 350MB corpus
 npm install
+npm test                # portable suite — no Glaze SDK needed (Node ≥24)
+npm run typecheck:test  # typecheck the tests themselves
 bash glaze-node.sh build
 bash glaze-node.sh repackage
 ```
