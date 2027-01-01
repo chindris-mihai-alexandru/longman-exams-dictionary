@@ -8,7 +8,7 @@ import { awardLookup, sanitizeGamificationProgress } from "./gamification";
 import { LruCache } from "../shared/lru";
 import { extractExamples, htmlToPlainText } from "../shared/text";
 import { pronunciationLabel } from "../shared/phonetics";
-import { dueReviews, type ReviewGrade, type ReviewMap } from "../shared/spaced-repetition";
+import { reviewQueue, type ReviewGrade, type ReviewMap } from "../shared/spaced-repetition";
 import {
   Button,
   Input,
@@ -1873,6 +1873,13 @@ export function HomeView() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [reviews, setReviews] = useState<ReviewMap>({});
   const [reviewHwd, setReviewHwd] = useState<string | null>(null);
+  // Re-derive the review queue every minute so due counts and the daily
+  // new-card allowance roll over without waiting for the next interaction.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
   // Single source for entry extras: one parallel fetch per headword feeds
   // the body sections and the toolbar snapshot — never fetched twice.
   const [study, setStudy] = useState<StudyData>(EMPTY_STUDY);
@@ -2048,9 +2055,9 @@ export function HomeView() {
   // scheduled time passed. Grading persists via the backend and advances
   // to the next due card; "again" reschedules minutes out, so it drops
   // out of the current pass instead of looping.
-  const dueList = useMemo(() => dueReviews(favorites, reviews), [favorites, reviews]);
+  const reviewQ = useMemo(() => reviewQueue(favorites, reviews, nowTick), [favorites, reviews, nowTick]);
   const startReview = () => {
-    const next = dueList[0];
+    const next = reviewQ.due[0] ?? reviewQ.fresh[0];
     if (!next) return;
     setReviewHwd(next);
     lookupWord(next);
@@ -2063,7 +2070,8 @@ export function HomeView() {
       const nextReviews = updated ?? reviews;
       setReviews(nextReviews);
       playBlip(SFX.save, 0.09);
-      const next = dueReviews(favorites, nextReviews).find((w) => w.toLowerCase() !== current.toLowerCase());
+      const q = reviewQueue(favorites, nextReviews, Date.now());
+      const next = [...q.due, ...q.fresh].find((w) => w.toLowerCase() !== current.toLowerCase());
       if (next) {
         setReviewHwd(next);
         lookupWord(next);
@@ -2233,18 +2241,25 @@ export function HomeView() {
                     )}
                     {favorites.length > 0 && (
                       <div>
-                        <Text variant="small" color="tertiary" className="block mb-1">
-                          Saved · {favorites.length}
-                        </Text>
-                        <div className="flex gap-1.5 mt-1.5 mb-1.5">
-                          <Button size="small" variant="muted" onClick={() => void exportSaved()}>
-                            <DownloadIcon className="size-3.5" /> Export for Anki
-                          </Button>
-                          {dueList.length > 0 && (
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <Text variant="small" color="tertiary">
+                            Saved · {favorites.length}
+                          </Text>
+                          <span className="flex-1" />
+                          {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
                             <Button size="small" onClick={startReview}>
-                              Review due · {dueList.length}
+                              {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
                             </Button>
-                          )}
+                          ) : null}
+                          <Button
+                            size="small"
+                            variant="muted"
+                            aria-label="Export saved words for Anki (.tsv)"
+                            title="Export saved words for Anki (.tsv)"
+                            onClick={() => void exportSaved()}
+                          >
+                            <DownloadIcon className="size-3.5" />
+                          </Button>
                         </div>
                         {/* Saved scales without bound: fixed-height scroll box
                             instead of an ever-taller badge pile. */}

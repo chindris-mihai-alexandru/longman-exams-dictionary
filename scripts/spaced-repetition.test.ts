@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dueReviews, gradeCard, sanitizeReviews } from "../renderer/shared/spaced-repetition.ts";
+import { dueReviews, gradeCard, reviewQueue, sanitizeReviews } from "../renderer/shared/spaced-repetition.ts";
 
 const NOW = 1_700_000_000_000;
 const DAY = 86_400_000;
@@ -53,10 +53,36 @@ test("sanitizeReviews drops corrupt entries and clamps numbers", () => {
   assert.deepEqual(sanitizeReviews([1, 2]), {});
 });
 
-test("dueReviews includes new and overdue words, excludes scheduled ones", () => {
+test("dueReviews puts overdue reviews before new cards, excludes scheduled ones", () => {
   const reviews = sanitizeReviews({
     future: { due: NOW + DAY, interval: 1, ease: 2.5, reps: 1, lapses: 0 },
     overdue: { due: NOW - DAY, interval: 1, ease: 2.5, reps: 1, lapses: 0 },
   });
-  assert.deepEqual(dueReviews(["Future", "new-word", "overdue", "NEW-WORD"], reviews, NOW), ["new-word", "overdue"]);
+  assert.deepEqual(dueReviews(["Future", "new-word", "overdue", "NEW-WORD"], reviews, NOW), ["overdue", "new-word"]);
+  assert.deepEqual(reviewQueue(["Future", "new-word", "overdue", "NEW-WORD"], reviews, NOW), {
+    due: ["overdue"],
+    fresh: ["new-word"],
+  });
+});
+
+test("reviewQueue caps new introductions per calendar day", () => {
+  const many = Array.from({ length: 25 }, (_, i) => `w${i}`);
+  assert.equal(reviewQueue(many, {}, NOW).fresh.length, 20);
+
+  const introducedToday = sanitizeReviews(
+    Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`x${i}`, { due: NOW + DAY, interval: 1, ease: 2.5, reps: 1, lapses: 0, introduced: NOW }])),
+  );
+  assert.equal(reviewQueue(many, introducedToday, NOW).fresh.length, 0, "allowance exhausted today");
+
+  const introducedYesterday = sanitizeReviews(
+    Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`x${i}`, { due: NOW + DAY, interval: 1, ease: 2.5, reps: 1, lapses: 0, introduced: NOW - DAY }])),
+  );
+  assert.equal(reviewQueue(many, introducedYesterday, NOW).fresh.length, 20, "allowance resets next day");
+});
+
+test("gradeCard stamps introduced on first grade and preserves it", () => {
+  const first = gradeCard(undefined, "good", NOW);
+  assert.equal(first.introduced, NOW);
+  const later = NOW + 3 * DAY;
+  assert.equal(gradeCard(first, "easy", later).introduced, NOW);
 });
