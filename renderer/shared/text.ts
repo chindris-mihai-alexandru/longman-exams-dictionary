@@ -409,6 +409,23 @@ export function cleanPronunciation(input: string): string {
   return ipa;
 }
 
+// First EXAMPLE blocks from entry HTML as plain text (bullet glyphs the CD
+// prints before each example are stripped). Shared by the renderer Examples
+// section and the Anki export so both extract identical text.
+export function extractExamples(html: string, limit = 5): string[] {
+  const re = /<div[^>]*class="EXAMPLE"[^>]*>(.*?)<\/div>/gs;
+  const outs: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    let txt = htmlToPlainText(m[1]);
+    txt = txt.replace(/^[▪■•·●\s]+/, "").trim();
+    txt = txt.replace(/^▪\s*/, "").trim();
+    if (txt) outs.push(txt);
+    if (outs.length >= limit) break;
+  }
+  return outs;
+}
+
 // Strip CD markup/HTML tags and decode the remaining text for React text nodes.
 export function htmlToPlainText(html: string): string {
   return cleanCorpusText(html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, ""))

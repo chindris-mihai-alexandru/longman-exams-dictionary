@@ -6,8 +6,9 @@ import { createRequestGuard } from "./request-guard";
 import { createSelectionIntent } from "./selection-intent";
 import { awardLookup, sanitizeGamificationProgress } from "./gamification";
 import { LruCache } from "../shared/lru";
-import { htmlToPlainText } from "../shared/text";
+import { extractExamples, htmlToPlainText } from "../shared/text";
 import { pronunciationLabel } from "../shared/phonetics";
+import { dueReviews, type ReviewGrade, type ReviewMap } from "../shared/spaced-repetition";
 import {
   Button,
   Input,
@@ -56,6 +57,7 @@ import {
   NewspaperIcon,
   BookPlusIcon,
   NetworkIcon,
+  DownloadIcon,
 } from "lucide-react";
 
 const MOTION_PREFERENCE_KEY = "led-motion-v2";
@@ -716,22 +718,7 @@ function EntryDetail({ entry, saved, onToggleSave, study, streak, showConfetti, 
     })();
   }, [entry, showImage, imgSrc]);
 
-  const examples = useMemo(() => {
-    const re = /<div[^>]*class="EXAMPLE"[^>]*>(.*?)<\/div>/gs;
-    const outs: string[] = [];
-    if (!entry) return outs;
-    let m: RegExpExecArray | null;
-    const tmp = entry.html;
-    while ((m = re.exec(tmp)) !== null) {
-      let txt = htmlToPlainText(m[1]);
-      // Strip leading square/circle bullets from original LED (▪) so we only show one
-      txt = txt.replace(/^[▪■•·●\s]+/, "").trim();
-      txt = txt.replace(/^▪\s*/, "").trim();
-      if (txt) outs.push(txt);
-      if (outs.length >= 5) break;
-    }
-    return outs;
-  }, [entry]);
+  const examples = useMemo(() => (entry ? extractExamples(entry.html) : []), [entry]);
 
   if (!entry) {
     return null;
@@ -1884,6 +1871,8 @@ export function HomeView() {
   const { streak, lookup, previewLookupCue, celebrate: showConfetti, reset: resetProgress } = useGamification();
   const [history, setHistory] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<ReviewMap>({});
+  const [reviewHwd, setReviewHwd] = useState<string | null>(null);
   // Single source for entry extras: one parallel fetch per headword feeds
   // the body sections and the toolbar snapshot — never fetched twice.
   const [study, setStudy] = useState<StudyData>(EMPTY_STUDY);
@@ -1940,6 +1929,7 @@ export function HomeView() {
         const [h, f] = await Promise.all([invoke<string[]>("library:history"), invoke<string[]>("library:favorites")]);
         setHistory(h ?? []);
         setFavorites(f ?? []);
+        setReviews(await invoke<ReviewMap>("library:srsAll").catch(() => ({} as ReviewMap)));
       } catch (e) {
         toast.error(String(e));
       }
@@ -2052,6 +2042,64 @@ export function HomeView() {
         /* debounced search effect covers failures */
       }
     })();
+  };
+
+  // Spaced-repetition review over Saved words: due = never reviewed or
+  // scheduled time passed. Grading persists via the backend and advances
+  // to the next due card; "again" reschedules minutes out, so it drops
+  // out of the current pass instead of looping.
+  const dueList = useMemo(() => dueReviews(favorites, reviews), [favorites, reviews]);
+  const startReview = () => {
+    const next = dueList[0];
+    if (!next) return;
+    setReviewHwd(next);
+    lookupWord(next);
+  };
+  const gradeReview = async (grade: ReviewGrade) => {
+    if (!reviewHwd) return;
+    const current = reviewHwd;
+    try {
+      const updated = await invoke<ReviewMap>("library:srsGrade", { hwd: current, grade });
+      const nextReviews = updated ?? reviews;
+      setReviews(nextReviews);
+      playBlip(SFX.save, 0.09);
+      const next = dueReviews(favorites, nextReviews).find((w) => w.toLowerCase() !== current.toLowerCase());
+      if (next) {
+        setReviewHwd(next);
+        lookupWord(next);
+      } else {
+        setReviewHwd(null);
+        toast.success("Review complete — nothing due right now");
+      }
+    } catch (e) {
+      toast.error(String(e));
+    }
+  };
+  const exportSaved = async () => {
+    if (!favorites.length) return;
+    playBlip(SFX.save, 0.09);
+    try {
+      const dialog = (
+        window as unknown as {
+          glazeAPI?: { dialog?: { showSaveDialog?: (o: unknown) => Promise<{ canceled: boolean; filePath?: string }> } };
+        }
+      ).glazeAPI?.dialog;
+      const picked = await dialog?.showSaveDialog?.({
+        defaultPath: "longman-saved-anki.tsv",
+        filters: [{ name: "Anki TSV", extensions: ["tsv"] }],
+      });
+      if (!picked || picked.canceled || !picked.filePath) return;
+      const r = await invoke<{ ok: boolean; exported: number; skipped: number }>("library:exportSavedToFile", { path: picked.filePath });
+      if (r?.ok) {
+        toast.success(
+          `Exported ${r.exported} saved word${r.exported === 1 ? "" : "s"} for Anki${r.skipped ? ` (${r.skipped} skipped — no entry)` : ""}`,
+        );
+      } else {
+        toast.error("Export failed — no saved words matched entries");
+      }
+    } catch (e) {
+      toast.error(String(e));
+    }
   };
 
   return (
@@ -2188,6 +2236,16 @@ export function HomeView() {
                         <Text variant="small" color="tertiary" className="block mb-1">
                           Saved · {favorites.length}
                         </Text>
+                        <div className="flex gap-1.5 mt-1.5 mb-1.5">
+                          <Button size="small" variant="muted" onClick={() => void exportSaved()}>
+                            <DownloadIcon className="size-3.5" /> Export for Anki
+                          </Button>
+                          {dueList.length > 0 && (
+                            <Button size="small" onClick={startReview}>
+                              Review due · {dueList.length}
+                            </Button>
+                          )}
+                        </div>
                         {/* Saved scales without bound: fixed-height scroll box
                             instead of an ever-taller badge pile. */}
                         <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
@@ -2310,6 +2368,19 @@ export function HomeView() {
         >
           <div className="px-1 pb-6">
             <div key={selectedEntry?.hwd ?? "none"}>
+              {reviewHwd && selectedEntry && selectedEntry.hwd.toLowerCase() === reviewHwd.toLowerCase() && (
+                <div className="mb-3 flex items-center gap-1.5 rounded-xl bg-panel border border-separator p-3">
+                  <Text variant="small-strong" className="mr-1">Review</Text>
+                  {(["again", "hard", "good", "easy"] as const).map((g) => (
+                    <Button key={g} size="small" variant="muted" onClick={() => void gradeReview(g)}>
+                      {g}
+                    </Button>
+                  ))}
+                  <Button size="small" variant="transparent" onClick={() => setReviewHwd(null)}>
+                    Exit
+                  </Button>
+                </div>
+              )}
               <EntryDetail
               entry={selectedEntry}
               study={study}
