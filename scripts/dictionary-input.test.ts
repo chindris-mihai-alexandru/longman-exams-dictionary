@@ -5,7 +5,7 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundedInteger, cleanString, normalizedQuery, normalizedString, normalizedStrings, onlineDictionarySlug, sanitizeWordList } from "../main/handlers/input.ts";
+import { boundedInteger, cleanString, foldForSearch, normalizedQuery, normalizedString, normalizedStrings, onlineDictionarySlug, sanitizeWordList } from "../main/handlers/input.ts";
 import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -186,6 +186,26 @@ test("production image handler safely serves an existing real JPEG and rejects t
   assert.ok(image?.startsWith("data:image/jpeg;base64,"));
   assert.equal(await dictionaryHandlers.image({ id: "../../package.json" }), null);
   assert.equal(await dictionaryHandlers.image({ id: 42 }), null);
+});
+
+test("foldForSearch strips diacritics and folds punctuation/whitespace", () => {
+  assert.equal(foldForSearch("café"), "cafe");
+  assert.equal(foldForSearch("Déjà Vu"), "deja vu");
+  assert.equal(foldForSearch("deja-vu"), "deja vu");
+  assert.equal(foldForSearch("groß"), "gross");
+  assert.equal(foldForSearch("Æsop’s"), "aesop's");
+  assert.equal(foldForSearch("  naïve  "), "naive");
+});
+
+test("accent-insensitive and wildcard headword search find accented entries", async () => {
+  const cafe = await dictionaryHandlers.search({ query: "cafe", limit: 50 });
+  assert.ok(cafe.some((r) => r.hwd.toLowerCase() === "café"), "plain 'cafe' finds café");
+  const deja = await dictionaryHandlers.search({ query: "deja vu", limit: 50 });
+  assert.ok(deja.some((r) => r.hwd.toLowerCase() === "déjà vu"), "'deja vu' finds déjà vu");
+  const wild = await dictionaryHandlers.search({ query: "caf*", limit: 50 });
+  assert.ok(wild.some((r) => r.hwd.toLowerCase() === "café"), "wildcard caf* finds café");
+  const entry = await dictionaryHandlers.getEntry({ hwd: "cafe" });
+  assert.equal(entry?.hwd.toLowerCase(), "café");
 });
 
 test("stats handler counts entries and topics-with-related-words from the corpus", async () => {

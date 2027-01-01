@@ -49,6 +49,26 @@ export function normalizedStrings(values: unknown, maximum: number): string[] {
   return [...out];
 }
 
+// Search folding: case already handled by normalization, this additionally
+// strips diacritics (NFD), maps letters NFD cannot decompose (æ, œ, ø, ß…),
+// unifies curly quotes, and folds every hyphen variant + whitespace run to a
+// single space — so "cafe", "CAFÉ" and "deja-vu" all match their headwords.
+const FOLD_MAP: Record<string, string> = {
+  æ: "ae", œ: "oe", ø: "o", ð: "d", þ: "th", ł: "l", đ: "d", ı: "i", ß: "ss",
+  "’": "'", "‘": "'", "ʼ": "'",
+};
+
+export function foldForSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[æœøðþłđıß’‘ʼ]/g, (c) => FOLD_MAP[c] ?? c)
+    .replace(/[-\u2010-\u2015]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function onlineDictionarySlug(value: unknown): string {
   const slug = normalizedString(value).replace(/\s+/g, "-");
   return slug.length <= 128 && slug !== "." && slug !== ".." && /^[a-z0-9'’%.-]+(?:-[a-z0-9'’%.-]+)*$/.test(slug)
