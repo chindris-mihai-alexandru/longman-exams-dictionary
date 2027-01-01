@@ -3,7 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanCorpusText, cleanPronunciation, decodeHtmlEntities, htmlToPlainText, repairMojibake } from "../renderer/shared/text.ts";
+import { cleanCorpusText, cleanPronunciation, decodeHtmlEntities, extractExamples, htmlToPlainText, repairMojibake } from "../renderer/shared/text.ts";
+import { buildAnkiTsv } from "../renderer/shared/anki.ts";
 import { phoneticToIpa, pronunciationLabel } from "../renderer/shared/phonetics.ts";
 import { loadDictionaryHandlers } from "./dictionary-handler-fixture.ts";
 
@@ -95,6 +96,29 @@ test("every real corpus pronunciation converts to IPA with no legacy codepoints 
   } finally {
     db.close();
   }
+});
+
+test("extractExamples pulls first examples without CD bullet glyphs", () => {
+  const html = '<div class="EXAMPLE"><span>▪</span> A sample &amp; one.</div><div class="EXAMPLE">Second  example.</div>';
+  assert.deepEqual(extractExamples(html, 1), ["A sample & one."]);
+  assert.deepEqual(extractExamples(html), ["A sample & one.", "Second example."]);
+  assert.deepEqual(extractExamples("<p>none</p>"), []);
+});
+
+test("buildAnkiTsv emits Anki headers and sanitized tab columns", () => {
+  const tsv = buildAnkiTsv([
+    { word: "café", pronunciation: "ˈkæfeɪ", partOfSpeech: "noun", definition: "a coffee-house\tnote", example: "line one\nline two" },
+    { word: "angle brackets", pronunciation: "", partOfSpeech: "noun", definition: "a pair < >", example: "" },
+  ]);
+  const lines = tsv.trimEnd().split("\n");
+  assert.equal(lines[0], "#separator:Tab");
+  assert.equal(lines[1], "#html:false");
+  assert.equal(lines[2], "#tags:longman-saved");
+  assert.ok(lines[3].startsWith("#columns:Word\t"));
+  assert.equal(lines[4], "café\t/ˈkæfeɪ/\tnoun\ta coffee-house note\tline one line two");
+  // (trimEnd above eats the final empty field's tab; interior rows keep theirs.)
+  assert.equal(lines[5], "angle brackets\t\tnoun\ta pair < >");
+  assert.ok(tsv.endsWith("\n"));
 });
 
 test("extracts plain text from CD markup and decodes entities", () => {

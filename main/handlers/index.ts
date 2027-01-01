@@ -50,6 +50,9 @@ export function registerHandlers(): void {
   ipcMain.handle("library:historyClear", async () => libraryHandlers.historyClear());
   ipcMain.handle("library:favorites", async () => libraryHandlers.favorites());
   ipcMain.handle("library:favoritesToggle", async (_e, p: { hwd: string }) => libraryHandlers.favoritesToggle(p));
+  ipcMain.handle("library:srsAll", async () => libraryHandlers.srsAll());
+  ipcMain.handle("library:srsGrade", async (_e, p: { hwd?: unknown; grade?: unknown } | null) => libraryHandlers.srsGrade(p));
+  ipcMain.handle("library:exportSavedToFile", async (_e, p: { path?: unknown } | null) => libraryHandlers.exportSavedToFile(p));
 
   // Opt-in bridge to the current online dictionary. Host is fixed in the
   // template — only the headword slug varies, so this channel can never be

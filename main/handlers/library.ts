@@ -2,6 +2,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { app, logger } from "@glaze/core/backend";
 import { cleanString, sanitizeWordList } from "./input.js";
+import { dictionaryHandlers } from "./dictionary.js";
+import { buildAnkiTsv } from "../../renderer/shared/anki.js";
+import { extractExamples } from "../../renderer/shared/text.js";
+import { gradeCard, sanitizeReviews, type ReviewGrade, type ReviewMap } from "../../renderer/shared/spaced-repetition.js";
 
 // Personal library: recent lookups + saved words, persisted under the OS
 // app-data dir (never in the repo). JSON + atomic rename is plenty at this
@@ -28,15 +32,28 @@ function load(name: string, maximum: number): string[] {
   }
 }
 
-function save(name: string, list: string[]): void {
+function save(name: string, data: unknown): void {
   try {
     const target = file(name);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(list), "utf-8");
+    fs.writeFileSync(tmp, JSON.stringify(data), "utf-8");
     fs.renameSync(tmp, target);
   } catch (e) {
     logger.error("library", `save ${name} failed: ${String(e)}`);
+  }
+}
+
+const SRS_FILE = "led-srs.json";
+
+function loadReviews(): ReviewMap {
+  try {
+    return sanitizeReviews(JSON.parse(fs.readFileSync(file(SRS_FILE), "utf-8")) as unknown);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+      logger.warn("library", `load ${SRS_FILE} failed: ${String(e)}`);
+    }
+    return {};
   }
 }
 
@@ -72,5 +89,46 @@ export const libraryHandlers = {
     const bounded = list.slice(0, MAX_FAVORITES);
     save("led-favorites.json", bounded);
     return { saved: !saved, list: bounded };
+  },
+
+  // Spaced-repetition state for Saved words (see shared/spaced-repetition).
+  srsAll: async (): Promise<ReviewMap> => loadReviews(),
+
+  srsGrade: async (params: { hwd?: unknown; grade?: unknown } | null): Promise<ReviewMap> => {
+    const hwd = cleanString(params?.hwd);
+    const grade = params?.grade;
+    if (!hwd || (grade !== "again" && grade !== "hard" && grade !== "good" && grade !== "easy")) return loadReviews();
+    const reviews = loadReviews();
+    const key = hwd.toLowerCase();
+    reviews[key] = gradeCard(reviews[key], grade as ReviewGrade, Date.now());
+    save(SRS_FILE, reviews);
+    return reviews;
+  },
+
+  // Writes Saved words as an Anki-importable TSV to a user-chosen path
+  // (from the native save dialog). Words without an entry are skipped.
+  exportSavedToFile: async (params: { path?: unknown } | null): Promise<{ ok: boolean; path?: string; exported: number; skipped: number }> => {
+    const target = typeof params?.path === "string" ? params.path : "";
+    if (!target || target.length > 1024 || target.includes(String.fromCharCode(0)) || !/\.tsv$/i.test(target)) {
+      return { ok: false, exported: 0, skipped: 0 };
+    }
+    const words = load("led-favorites.json", MAX_FAVORITES);
+    const cards: { word: string; pronunciation: string; partOfSpeech: string; definition: string; example: string }[] = [];
+    let skipped = 0;
+    for (const w of words) {
+      const e = await dictionaryHandlers.getEntry({ hwd: w });
+      if (!e) { skipped += 1; continue; }
+      cards.push({
+        word: e.hwd,
+        pronunciation: e.pron,
+        partOfSpeech: e.pos,
+        definition: e.def,
+        example: extractExamples(e.html, 1)[0] ?? "",
+      });
+    }
+    if (!cards.length) return { ok: false, exported: 0, skipped };
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, buildAnkiTsv(cards), "utf-8");
+    return { ok: true, path: target, exported: cards.length, skipped };
   },
 };
