@@ -19,8 +19,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
+      # versions (not just update-types) so security updates are deferred
+      # too; update-types alone does not gate security PRs, and a 0.x jump
+      # classifies as minor. Remove when migrating the formatter.
       - dependency-name: "oxfmt"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 0.85.0"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
