@@ -208,6 +208,17 @@ test("accent-insensitive and wildcard headword search find accented entries", as
   assert.equal(entry?.hwd.toLowerCase(), "café");
 });
 
+test("did-you-mean suggestions and light stemming cover missed lookups", async () => {
+  const suggestions = await dictionaryHandlers.suggest({ query: "gobsmaked" });
+  assert.ok(suggestions.some((r) => r.hwd.toLowerCase() === "gobsmacked"), "edit-distance suggestion finds gobsmacked");
+  assert.deepEqual(await dictionaryHandlers.suggest({ query: "ab" }), []);
+  assert.deepEqual(await dictionaryHandlers.suggest({ query: 42 }), []);
+  const running = await dictionaryHandlers.search({ query: "running", limit: 50 });
+  assert.ok(running.some((r) => r.hwd.toLowerCase() === "run"), "stemming finds run for running");
+  const studies = await dictionaryHandlers.search({ query: "studies", limit: 50 });
+  assert.ok(studies.some((r) => r.hwd.toLowerCase() === "study"), "ies-stemming finds study");
+});
+
 test("stats handler counts entries and topics-with-related-words from the corpus", async () => {
   const stats = await dictionaryHandlers.stats();
   const entries = (db.prepare("SELECT count(*) AS n FROM entries").get() as { n: number }).n;

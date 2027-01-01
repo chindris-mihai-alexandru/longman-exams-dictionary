@@ -29,7 +29,9 @@ Unofficial native macOS port of the classic **Longman Exams Dictionary CD-ROM (2
 
 ## Features
 
-- **Dictionary** — 42,380 headwords with pronunciations, verb forms, collocations and corpus examples; Top 1000 exam-priority markers plus Longman Communication 3000 frequency bands (S1–S3 spoken, W1–W3 written); debounced instant search with A–Z paging
+- **Dictionary** — 42,380 headwords with pronunciations (IPA), verb forms, collocations and corpus examples; Top 1000 exam-priority markers plus Longman Communication 3000 frequency bands (S1–S3 spoken, W1–W3 written); debounced instant search with A–Z paging, accent-insensitive and wildcard matching, and did-you-mean suggestions
+- **Quick lookup** — copy a word in any app and press ⌘⌥Space to look it up in place
+- **Saved words that travel** — export your saved words to Anki as a TSV (word, IPA, part of speech, definition, example), and review them in-app with spaced repetition: overdue cards first, new cards capped daily
 - **Exams Coach** — 762 exam topics with related-word glosses, exam-guide chips and study streaks with XP
 - **Guide** — the study handbook as five readable journeys (start here, dictionary skills, exam guides, choosing a precise word, about), with accessible tables
 - **Compact windows** — Dictionary, Exams Coach and Guide switch to full-width list/detail navigation below 640px; desktop split views remain unchanged

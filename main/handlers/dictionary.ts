@@ -324,6 +324,7 @@ function searchJson(q: string, limit: number) {
   if (!q) return entries.slice(0, limit).map((e, i) => searchRow({ ...e, id: i }));
   const fq = foldForSearch(q);
   const rx = wildcardRegExp(fq);
+  const stems = stemCandidates(fq);
   const out: { idx: number; score: number; e: Entry }[] = [];
   for (let i = 0; i < entries.length; i++) {
     const h = lowers[i];
@@ -331,7 +332,7 @@ function searchJson(q: string, limit: number) {
     let score = -1;
     if (h === q || fh === fq) score = 0;
     else if (rx && rx.test(fh)) score = 1;
-    else if (h.startsWith(q) || fh.startsWith(fq)) score = 2;
+    else if (h.startsWith(q) || fh.startsWith(fq) || stems.some((s) => fh === s || fh.startsWith(s))) score = 2;
     else if (h.includes(q) || fh.includes(fq)) score = 3;
     else if (entries[i].def.toLowerCase().includes(q)) score = 4;
     if (score >= 0) out.push({ idx: i, score, e: entries[i] });
@@ -353,6 +354,7 @@ function searchRow(r: Record<string, unknown>): SearchHit {
 // keys and caching it also skips repeated full scans.
 const searchCache = new LruCache<SearchHit[]>(256);
 const entryCache = new LruCache<Entry | null>(256);
+const suggestCache = new LruCache<SearchHit[]>(128);
 
 // Folded-headword index for accent-insensitive matching: the corpus is
 // read-only, so folding happens in memory once (42k short strings), sorted
@@ -378,6 +380,61 @@ function wildcardRegExp(foldedQuery: string): RegExp | null {
     .map((c) => (c === "*" ? ".*" : c === "?" ? "." : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
     .join("");
   return new RegExp(`^${body}$`);
+}
+
+// Conservative suffix stemming for single-token queries (running→run,
+// studies→study). Deliberately short rule list: the inflections table covers
+// irregulars, stemming only catches regular suffixation it missed.
+function stemCandidates(fq: string): string[] {
+  const out = new Set<string>();
+  const undouble = (stem: string) =>
+    stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2] ? stem.slice(0, -1) : stem;
+  if (fq.endsWith("ies") && fq.length > 4) out.add(`${fq.slice(0, -3)}y`);
+  if (fq.endsWith("ing") && fq.length > 5) {
+    out.add(fq.slice(0, -3));
+    out.add(undouble(fq.slice(0, -3)));
+  }
+  if (fq.endsWith("ed") && fq.length > 4) {
+    out.add(fq.slice(0, -2));
+    out.add(undouble(fq.slice(0, -2)));
+  }
+  if (fq.endsWith("es") && fq.length > 4) out.add(fq.slice(0, -2));
+  if (fq.endsWith("s") && !fq.endsWith("ss") && fq.length > 3) out.add(fq.slice(0, -1));
+  return [...out].filter((s) => s.length >= 3);
+}
+
+// Bounded Levenshtein (early-exits once every cell in a row exceeds max).
+function editDistanceWithin(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = cur[0];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+function suggestionIds(ids: number[], foldedList: string[], fq: string, limit = 5): number[] {
+  if (fq.length < 3) return [];
+  const threshold = fq.length >= 5 ? 2 : 1;
+  const scored: { id: number; dist: number; lenDiff: number; folded: string }[] = [];
+  for (let i = 0; i < foldedList.length; i++) {
+    const folded = foldedList[i];
+    if (folded === fq) continue;
+    const lenDiff = Math.abs(folded.length - fq.length);
+    if (lenDiff > threshold) continue;
+    const dist = editDistanceWithin(fq, folded, threshold);
+    if (dist <= threshold) scored.push({ id: ids[i], dist, lenDiff, folded });
+  }
+  scored.sort((x, y) => x.dist - y.dist || x.lenDiff - y.lenDiff || (x.folded < y.folded ? -1 : 1));
+  return scored.slice(0, limit).map((s) => s.id);
 }
 
 function rowsByIds(d: DatabaseSync, ids: number[]): Record<string, unknown>[] {
@@ -425,25 +482,35 @@ async function runSearchCorpus(q: string, limit: number): Promise<SearchHit[]> {
     // 2c) folded headwords: accent-insensitive exact/prefix matches and
     // wildcard patterns. Runs only while the page has room, so ordinary
     // filled searches never pay the in-memory scan.
+    const collectFolded = (predicate: (folded: string) => boolean) => {
+      const room = limit - exact.length - pref.length;
+      if (room <= 0) return;
+      const index = foldedHeadwords(d);
+      const hits: number[] = [];
+      for (let i = 0; i < index.folded.length && hits.length < room; i += 1) {
+        if (predicate(index.folded[i]) && !seen.has(index.ids[i])) hits.push(index.ids[i]);
+      }
+      for (const r of rowsByIds(d, hits)) {
+        seen.add(r["id"]);
+        pref.push(r);
+      }
+    };
     if (exact.length + pref.length < limit && q) {
       try {
         const fq = foldForSearch(q);
         const rx = wildcardRegExp(fq);
-        if (fq) {
-          const index = foldedHeadwords(d);
-          const hits: number[] = [];
-          for (let i = 0; i < index.folded.length && hits.length < limit; i += 1) {
-            const fh = index.folded[i];
-            if ((rx ? rx.test(fh) : fh.startsWith(fq)) && !seen.has(index.ids[i])) hits.push(index.ids[i]);
-          }
-          for (const r of rowsByIds(d, hits)) {
-            if (exact.length + pref.length >= limit) break;
-            seen.add(r["id"]);
-            pref.push(r);
-          }
-        }
+        if (fq) collectFolded((fh) => (rx ? rx.test(fh) : fh.startsWith(fq)));
       } catch {
         /* folded index unavailable — SQL paths above still cover */
+      }
+    }
+    // 2d) light suffix stemming via the same index (running -> run).
+    if (exact.length + pref.length < limit && q && !q.includes(" ") && !q.includes("*") && !q.includes("?")) {
+      try {
+        const stems = stemCandidates(foldForSearch(q));
+        if (stems.length) collectFolded((fh) => stems.some((s) => fh === s || fh.startsWith(s)));
+      } catch {
+        /* folded index unavailable — FTS below still covers */
       }
     }
     let rest: Record<string, unknown>[] = [];
@@ -485,6 +552,34 @@ async function searchCorpus(q: string, limit: number): Promise<SearchHit[]> {
   return result;
 }
 
+// Did-you-mean candidates for zero-result searches: nearest folded
+// headwords by bounded edit distance, cached per folded query.
+async function runSuggest(q: string): Promise<SearchHit[]> {
+  const fq = foldForSearch(q);
+  if (fq.length < 3) return [];
+  const cached = suggestCache.get(fq);
+  if (cached) return cached;
+  const d = openDb();
+  if (d) {
+    try {
+      const index = foldedHeadwords(d);
+      const out = rowsByIds(d, suggestionIds(index.ids, index.folded, fq)).map(searchRow);
+      suggestCache.set(fq, out);
+      return out;
+    } catch (e) {
+      logger.error("dictionary", `suggest failed, JSON fallback: ${String(e)}`);
+    }
+  }
+  const entries = loadJson();
+  const folds = jsonFolded ?? [];
+  const out = suggestionIds(folds.map((_, i) => i), folds, fq).flatMap((id) => {
+    const e = entries[id];
+    return e ? [searchRow({ ...e, id })] : [];
+  });
+  suggestCache.set(fq, out);
+  return out;
+}
+
 export const dictionaryHandlers = {
   search: async (params: { query?: unknown; limit?: unknown } | null) => {
     if (params?.limit !== undefined && params?.limit !== null && (typeof params.limit !== "number" || !Number.isFinite(params.limit))) {
@@ -501,6 +596,12 @@ export const dictionaryHandlers = {
     const result = await searchCorpus(q, limit);
     searchCache.set(cacheKey, result);
     return result;
+  },
+
+  suggest: async (params: { query?: unknown } | null) => {
+    const q = normalizedQuery(params?.query);
+    if (q === null) return [];
+    return runSuggest(q);
   },
 
   getEntry: async (params: { id?: unknown; hwd?: unknown } | null) => {

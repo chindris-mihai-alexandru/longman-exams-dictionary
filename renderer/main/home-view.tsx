@@ -1816,6 +1816,7 @@ export function HomeView() {
   const [dictVisible, setDictVisible] = useState(150);
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [selectedEntry, setSelectedEntry] = useState<Entry | null>(null);
+  const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [ghost, setGhost] = useState("");
   const [showAbout, setShowAbout] = useState(false);
@@ -1954,6 +1955,15 @@ export function HomeView() {
         if (r.length === 0) compactPane.showList();
         // Predictive: ghost the rest of the top result
         setGhost(ghostFor(query, r[0]?.hwd));
+        if (r.length === 0 && query) {
+          void invoke<SearchResult[]>("dictionary:suggest", { query })
+            .then((s) => {
+              if (live && isCurrent() && queryRef.current === query) setSuggestions(s ?? []);
+            })
+            .catch(() => {});
+        } else {
+          setSuggestions([]);
+        }
         // Deferred auto-select: selecting publishes getEntry (full HTML)
         // plus 5 study invokes, so doing it per keystroke multiplies
         // backend round-trips by every character typed. Wait for a pause.
@@ -2051,9 +2061,22 @@ export function HomeView() {
     })();
   };
 
-  // Spaced-repetition review over Saved words: due = never reviewed or
-  // scheduled time passed. Grading persists via the backend and advances
-  // to the next due card; "again" reschedules minutes out, so it drops
+  // Quick lookup (main-process global shortcut ⌘⌥Space + clipboard): the
+  // ref mirror lets the once-subscribed listener always call the current
+  // lookupWord without re-subscribing.
+  const lookupWordRef = useRef(lookupWord);
+  lookupWordRef.current = lookupWord;
+  useEffect(() => {
+    const off = glazeIpc().on("quick-lookup", (params) => {
+      const text = typeof params === "string" ? params.trim().split(/\s+/).slice(0, 4).join(" ") : "";
+      if (text) lookupWordRef.current(text);
+    });
+    return off;
+  }, []);
+
+  // Spaced-repetition review over Saved words: overdue reviews first, then
+  // new cards within today's allowance. Grading persists via the backend and
+  // advances to the next due card; "again" reschedules minutes out, so it drops
   // out of the current pass instead of looping.
   const reviewQ = useMemo(() => reviewQueue(favorites, reviews, nowTick), [favorites, reviews, nowTick]);
   const startReview = () => {
@@ -2180,6 +2203,9 @@ export function HomeView() {
           <Text variant="small" color="tertiary">
             Exam-ready vocabulary. Clearer choices. All offline.
           </Text>
+          <Text variant="small" color="tertiary">
+            Tip: copy a word in any app, then press ⌘⌥Space to look it up here.
+          </Text>
         </div>
       </Dialog>
 
@@ -2289,9 +2315,16 @@ export function HomeView() {
                 description="Try a different spelling or check your search."
                 actions={
                   query ? (
-                    <Button variant="transparent" onClick={() => setQuery("")}>
-                      Clear search
-                    </Button>
+                    <>
+                      <Button variant="transparent" onClick={() => setQuery("")}>
+                        Clear search
+                      </Button>
+                      {suggestions.map((s) => (
+                        <button key={s.id} onClick={() => lookupWord(s.hwd)} className="cursor-pointer">
+                          <Badge color="secondary">Did you mean “{s.hwd}”?</Badge>
+                        </button>
+                      ))}
+                    </>
                   ) : undefined
                 }
               />
