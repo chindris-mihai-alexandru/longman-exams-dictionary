@@ -42,4 +42,5 @@ jobs:
       - run: node scripts/verify.mjs
       - run: ./node_modules/.bin/tsx --test scripts/*.test.ts
       - run: ./node_modules/.bin/tsc -p tsconfig.ci.json
+      - run: ./node_modules/.bin/tsc -p tsconfig.test.json
       - run: node scripts/bundle-check.mjs

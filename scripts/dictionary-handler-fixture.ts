@@ -35,9 +35,13 @@ export async function loadDictionaryHandlers() {
       },
     }],
   });
-  const handlerModule = new Module(handlerPath);
+  // The CJS loader internals below are private Node APIs with no types in
+  // @types/node; name exactly the surface the harness relies on.
+  type LegacyModule = Module & { _compile(code: string, filename: string): void };
+  const moduleFactory = Module as unknown as { _nodeModulePaths(from: string): string[] };
+  const handlerModule = new Module(handlerPath) as LegacyModule;
   handlerModule.filename = handlerPath;
-  handlerModule.paths = Module._nodeModulePaths(path.dirname(handlerPath));
+  handlerModule.paths = moduleFactory._nodeModulePaths(path.dirname(handlerPath));
   handlerModule._compile(bundled.outputFiles[0].text, handlerPath);
   cached = handlerModule.exports as typeof import("../main/handlers/dictionary.ts");
   return cached;

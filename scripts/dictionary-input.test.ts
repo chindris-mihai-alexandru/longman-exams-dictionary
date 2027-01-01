@@ -57,7 +57,7 @@ test("normalized strings reject wrong IPC types and preserve wildcard literals s
   assert.equal(normalizedString(42), "");
   const query = normalizedString("%_\\");
   const escaped = query.replace(/[%_\\]/g, (c) => `\\${c}`) + "%";
-  assert.equal(db.prepare("SELECT count(*) AS n FROM entries WHERE hwd_lower LIKE ? ESCAPE '\\'").get(escaped).n, 0);
+  assert.equal((db.prepare("SELECT count(*) AS n FROM entries WHERE hwd_lower LIKE ? ESCAPE '\\'").get(escaped) as { n: number }).n, 0);
 });
 
 test("persisted word lists are trimmed, de-duplicated case-insensitively and capped", () => {
@@ -74,7 +74,7 @@ test("word arrays ignore malformed members, deduplicate and respect SQLite param
   assert.deepEqual(normalizedStrings([" ACCEPT ", null, 7, "accept", ""], 30), ["accept"]);
   const words = normalizedStrings(Array.from({ length: 150 }, (_, index) => `word-${index}`), 30);
   assert.equal(words.length, 30);
-  assert.equal(normalizedStrings(Array(1_000_000).fill("")).length, 0);
+  assert.equal(normalizedStrings(Array(1_000_000).fill(""), 30).length, 0);
   assert.deepEqual(normalizedStrings(["x".repeat(257), "school"], 30), ["school"]);
   assert.deepEqual(normalizedStrings(Array(150).fill("duplicate").concat("late-word"), 2), ["duplicate", "late-word"]);
   assert.equal(normalizedStrings(Array(1_000_000).fill("duplicate").concat("late-word"), 2).length, 1);
@@ -83,8 +83,8 @@ test("word arrays ignore malformed members, deduplicate and respect SQLite param
 });
 
 test("real corpus queries remain exact for headword/topic fixtures", () => {
-  assert.equal(db.prepare("SELECT hwd FROM entries WHERE hwd_lower=? LIMIT ?").get(normalizedString(" Gobsmacked "), boundedInteger(10, 50, 1000)).hwd, "gobsmacked");
-  assert.equal(db.prepare("SELECT topic FROM topics WHERE topic_lower LIKE ? ESCAPE '\\' LIMIT ?").get(normalizedString("accept").replace(/[%_\\]/g, (c) => `\\${c}`) + "%", boundedInteger(5, 1000, 2000)).topic, "ACCEPT");
+  assert.equal((db.prepare("SELECT hwd FROM entries WHERE hwd_lower=? LIMIT ?").get(normalizedString(" Gobsmacked "), boundedInteger(10, 50, 1000)) as { hwd: string }).hwd, "gobsmacked");
+  assert.equal((db.prepare("SELECT topic FROM topics WHERE topic_lower LIKE ? ESCAPE '\\' LIMIT ?").get(normalizedString("accept").replace(/[%_\\]/g, (c) => `\\${c}`) + "%", boundedInteger(5, 1000, 2000)) as { topic: string }).topic, "ACCEPT");
 });
 
 test("production search handler clamps negative, fractional and oversized limits on real corpus", async () => {
