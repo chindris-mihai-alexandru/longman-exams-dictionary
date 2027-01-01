@@ -425,13 +425,17 @@ function suggestionIds(ids: number[], foldedList: string[], fq: string, limit = 
   if (fq.length < 3) return [];
   const threshold = fq.length >= 5 ? 2 : 1;
   const scored: { id: number; dist: number; lenDiff: number; folded: string }[] = [];
+  const seenFolded = new Set<string>();
   for (let i = 0; i < foldedList.length; i++) {
     const folded = foldedList[i];
-    if (folded === fq) continue;
+    if (folded === fq || seenFolded.has(folded)) continue;
     const lenDiff = Math.abs(folded.length - fq.length);
     if (lenDiff > threshold) continue;
     const dist = editDistanceWithin(fq, folded, threshold);
-    if (dist <= threshold) scored.push({ id: ids[i], dist, lenDiff, folded });
+    if (dist <= threshold) {
+      seenFolded.add(folded);
+      scored.push({ id: ids[i], dist, lenDiff, folded });
+    }
   }
   scored.sort((x, y) => x.dist - y.dist || x.lenDiff - y.lenDiff || (x.folded < y.folded ? -1 : 1));
   return scored.slice(0, limit).map((s) => s.id);

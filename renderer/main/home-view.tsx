@@ -1878,9 +1878,10 @@ export function HomeView() {
   // new-card allowance roll over without waiting for the next interaction.
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
+    if (favorites.length === 0) return;
     const t = setInterval(() => setNowTick(Date.now()), 60_000);
     return () => clearInterval(t);
-  }, []);
+  }, [favorites.length > 0]);
   // Single source for entry extras: one parallel fetch per headword feeds
   // the body sections and the toolbar snapshot — never fetched twice.
   const [study, setStudy] = useState<StudyData>(EMPTY_STUDY);
@@ -2267,26 +2268,9 @@ export function HomeView() {
                     )}
                     {favorites.length > 0 && (
                       <div>
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <Text variant="small" color="tertiary">
-                            Saved · {favorites.length}
-                          </Text>
-                          <span className="flex-1" />
-                          {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
-                            <Button size="small" onClick={startReview}>
-                              {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
-                            </Button>
-                          ) : null}
-                          <Button
-                            size="small"
-                            variant="muted"
-                            aria-label="Export saved words for Anki (.tsv)"
-                            title="Export saved words for Anki (.tsv)"
-                            onClick={() => void exportSaved()}
-                          >
-                            <DownloadIcon className="size-3.5" />
-                          </Button>
-                        </div>
+                        <Text variant="small" color="tertiary" className="block mb-1">
+                          Saved · {favorites.length}
+                        </Text>
                         {/* Saved scales without bound: fixed-height scroll box
                             instead of an ever-taller badge pile. */}
                         <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
@@ -2301,6 +2285,16 @@ export function HomeView() {
                               <Badge color="secondary">★ {f}</Badge>
                             </button>
                           ))}
+                        </div>
+                        <div className="flex gap-1.5 mt-1.5">
+                          {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
+                            <Button size="small" onClick={startReview}>
+                              {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
+                            </Button>
+                          ) : null}
+                          <Button size="small" variant="muted" onClick={() => void exportSaved()}>
+                            <DownloadIcon className="size-3.5" /> Export for Anki
+                          </Button>
                         </div>
                       </div>
                     )}
