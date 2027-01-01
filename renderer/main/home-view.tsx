@@ -2286,7 +2286,7 @@ export function HomeView() {
                             </button>
                           ))}
                         </div>
-                        <div className="flex gap-2 mt-2.5 mb-2">
+                        <div className="flex gap-2 mt-2">
                           {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
                             <Button size="small" variant="transparent" onClick={startReview}>
                               {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
