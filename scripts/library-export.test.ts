@@ -39,6 +39,14 @@ test("exportSavedToFile rejects bad paths without writing", async () => {
   assert.equal((await libraryHandlers.exportSavedToFile(null)).ok, false);
 });
 
+test("exportSavedToFile reports unwritable paths instead of throwing", async () => {
+  const blocker = path.join(userData, "blocker");
+  writeFileSync(blocker, "x");
+  const result = await libraryHandlers.exportSavedToFile({ path: path.join(blocker, "out.tsv") });
+  assert.equal(result.ok, false);
+  assert.match(result.error ?? "", /could not write/);
+});
+
 test("srsGrade persists scheduling and srsAll sanitizes corrupt files", async () => {
   const before = Date.now();
   const reviews = await libraryHandlers.srsGrade({ hwd: "café", grade: "good" });

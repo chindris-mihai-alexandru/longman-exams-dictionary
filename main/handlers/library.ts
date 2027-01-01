@@ -107,7 +107,7 @@ export const libraryHandlers = {
 
   // Writes Saved words as an Anki-importable TSV to a user-chosen path
   // (from the native save dialog). Words without an entry are skipped.
-  exportSavedToFile: async (params: { path?: unknown } | null): Promise<{ ok: boolean; path?: string; exported: number; skipped: number }> => {
+  exportSavedToFile: async (params: { path?: unknown } | null): Promise<{ ok: boolean; path?: string; exported: number; skipped: number; error?: string }> => {
     const target = typeof params?.path === "string" ? params.path : "";
     if (!target || target.length > 1024 || target.includes(String.fromCharCode(0)) || !/\.tsv$/i.test(target)) {
       return { ok: false, exported: 0, skipped: 0 };
@@ -127,8 +127,13 @@ export const libraryHandlers = {
       });
     }
     if (!cards.length) return { ok: false, exported: 0, skipped };
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, buildAnkiTsv(cards), "utf-8");
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, buildAnkiTsv(cards), "utf-8");
+    } catch (e) {
+      logger.error("library", `exportSavedToFile failed: ${String(e)}`);
+      return { ok: false, exported: 0, skipped, error: "could not write the file" };
+    }
     return { ok: true, path: target, exported: cards.length, skipped };
   },
 };
