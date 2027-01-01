@@ -4,6 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly run on the default branch catches newly disclosed advisories in
+  # locked production dependencies even when no code changed that week.
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # The Glaze CLI (build, lint, type-check) and the @glaze/* SDK it resolves
 # only exist inside the Glaze desktop app, so neither runs here. CI covers
@@ -23,6 +35,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Gate releases on shipped code only: fail on high/critical production
+      # advisories. Dev-tooling findings are reported by Dependabot and do
+      # not ship, so they must not block every PR (see README CI notes).
+      - run: npm audit --omit=dev --audit-level=high
       - run: node scripts/verify.mjs
       - run: ./node_modules/.bin/tsx --test scripts/*.test.ts
       - run: ./node_modules/.bin/tsc -p tsconfig.ci.json

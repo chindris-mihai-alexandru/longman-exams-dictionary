@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # Shipped dependencies: group minor/patch updates into one reviewable PR.
+  # Security updates are raised by GitHub Dependabot alerts independently of
+  # this schedule; the weekly version check keeps the lockfile from drifting
+  # so far that a security fix becomes a large jump.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5
+    groups:
+      production-minor-patch:
+        patterns:
+          - "*"
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      development-patch:
+        patterns:
+          - "*"
+        dependency-type: "development"
+        update-types:
+          - "patch"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5

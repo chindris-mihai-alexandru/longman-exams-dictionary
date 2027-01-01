@@ -82,11 +82,15 @@ bash glaze-node.sh repackage
 
 ## CI
 
-Hosted CI (`verify`) runs on every push: install, repo invariants, unit tests,
-full `tsc` against committed SDK type stubs, and esbuild bundle-ability
-for both processes. The Glaze CLI and linker exist only inside the desktop
-app (the SDK is not published to npm), so the real `glaze-node.sh verify`
-(lint, type-check, native build) runs locally before each store release.
+Hosted CI (`verify`) runs on every push, on a weekly schedule on `main`, and
+fails on high/critical advisories in production dependencies (`npm audit
+--omit=dev --audit-level=high`): install, repo invariants, unit tests, full
+`tsc` against committed SDK type stubs, and esbuild bundle-ability for both
+processes. Dependabot proposes grouped weekly npm and GitHub Actions updates
+so the lockfile never drifts far enough for a security fix to become a large
+jump. The Glaze CLI and linker exist only inside the desktop app (the SDK is
+not published to npm), so the real `glaze-node.sh verify` (lint, type-check,
+native build) runs locally before each store release.
 
 ## Data provenance
 
