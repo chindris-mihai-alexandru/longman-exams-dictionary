@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { logger } from "@glaze/core/backend";
-import { boundedInteger, normalizedQuery, normalizedString, normalizedStrings } from "./input.js";
+import { boundedInteger, foldForSearch, normalizedQuery, normalizedString, normalizedStrings } from "./input.js";
 import { LruCache } from "../../renderer/shared/lru.js";
 import { cleanCorpusText, cleanPronunciation } from "../../renderer/shared/text.js";
 
@@ -221,6 +221,7 @@ let db: DatabaseSync | null = null;
 let dbFailed = false;
 let jsonCache: Entry[] | null = null;
 let jsonLower: string[] | null = null;
+let jsonFolded: string[] | null = null;
 
 function dbPath(): string | null {
   const candidates = [
@@ -283,6 +284,7 @@ function loadJson(): Entry[] {
         // whole fallback corpus to one bad entry.
         jsonCache = parsed.map((e) => rowToEntry(e));
         jsonLower = jsonCache.map((e) => e.hwd.toLowerCase());
+        jsonFolded = jsonCache.map((e) => foldForSearch(e.hwd));
         logger.info("dictionary", `JSON fallback: ${jsonCache.length} entries from ${p}`);
         return jsonCache;
       }
@@ -292,6 +294,7 @@ function loadJson(): Entry[] {
   }
   jsonCache = [];
   jsonLower = [];
+  jsonFolded = [];
   return jsonCache;
 }
 
@@ -317,15 +320,20 @@ export const FTS_MIN_LENGTH = 4;
 function searchJson(q: string, limit: number) {
   const entries = loadJson();
   const lowers = jsonLower!;
+  const folds = jsonFolded!;
   if (!q) return entries.slice(0, limit).map((e, i) => searchRow({ ...e, id: i }));
+  const fq = foldForSearch(q);
+  const rx = wildcardRegExp(fq);
   const out: { idx: number; score: number; e: Entry }[] = [];
   for (let i = 0; i < entries.length; i++) {
     const h = lowers[i];
+    const fh = folds[i];
     let score = -1;
-    if (h === q) score = 0;
-    else if (h.startsWith(q)) score = 1;
-    else if (h.includes(q)) score = 2;
-    else if (entries[i].def.toLowerCase().includes(q)) score = 3;
+    if (h === q || fh === fq) score = 0;
+    else if (rx && rx.test(fh)) score = 1;
+    else if (h.startsWith(q) || fh.startsWith(fq)) score = 2;
+    else if (h.includes(q) || fh.includes(fq)) score = 3;
+    else if (entries[i].def.toLowerCase().includes(q)) score = 4;
     if (score >= 0) out.push({ idx: i, score, e: entries[i] });
   }
   out.sort((a, b) => a.score - b.score || a.e.hwd.localeCompare(b.e.hwd));
@@ -345,6 +353,42 @@ function searchRow(r: Record<string, unknown>): SearchHit {
 // keys and caching it also skips repeated full scans.
 const searchCache = new LruCache<SearchHit[]>(256);
 const entryCache = new LruCache<Entry | null>(256);
+
+// Folded-headword index for accent-insensitive matching: the corpus is
+// read-only, so folding happens in memory once (42k short strings), sorted
+// by folded form so exact/prefix scans come out alphabetical. Built lazily
+// on the first search that leaves page room (see runSearchCorpus).
+let foldedIndex: { ids: number[]; folded: string[] } | null = null;
+
+function foldedHeadwords(d: DatabaseSync): { ids: number[]; folded: string[] } {
+  if (foldedIndex) return foldedIndex;
+  const rows = d.prepare("SELECT id, hwd_lower FROM entries").all() as { id: number; hwd_lower: string }[];
+  const pairs = rows.map((r) => ({ id: r.id, f: foldForSearch(r.hwd_lower) }));
+  pairs.sort((a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : a.id - b.id));
+  foldedIndex = { ids: pairs.map((p) => p.id), folded: pairs.map((p) => p.f) };
+  return foldedIndex;
+}
+
+// GoldenDict-style wildcards: * = any run, ? = one character, matched
+// against the whole folded headword. Returns null for plain queries.
+function wildcardRegExp(foldedQuery: string): RegExp | null {
+  if (!foldedQuery.includes("*") && !foldedQuery.includes("?")) return null;
+  const body = foldedQuery
+    .split("")
+    .map((c) => (c === "*" ? ".*" : c === "?" ? "." : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .join("");
+  return new RegExp(`^${body}$`);
+}
+
+function rowsByIds(d: DatabaseSync, ids: number[]): Record<string, unknown>[] {
+  if (!ids.length) return [];
+  const rows = d.prepare(`SELECT id, hwd, pron, pos, def FROM entries WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Record<string, unknown>[];
+  const byId = new Map(rows.map((r) => [r["id"], r]));
+  return ids.flatMap((id) => {
+    const r = byId.get(id);
+    return r ? [r] : [];
+  });
+}
 
 async function runSearchCorpus(q: string, limit: number): Promise<SearchHit[]> {
   const d = openDb();
@@ -376,6 +420,30 @@ async function runSearchCorpus(q: string, limit: number): Promise<SearchHit[]> {
         }
       } catch {
         /* no inflections table — FTS still covers */
+      }
+    }
+    // 2c) folded headwords: accent-insensitive exact/prefix matches and
+    // wildcard patterns. Runs only while the page has room, so ordinary
+    // filled searches never pay the in-memory scan.
+    if (exact.length + pref.length < limit && q) {
+      try {
+        const fq = foldForSearch(q);
+        const rx = wildcardRegExp(fq);
+        if (fq) {
+          const index = foldedHeadwords(d);
+          const hits: number[] = [];
+          for (let i = 0; i < index.folded.length && hits.length < limit; i += 1) {
+            const fh = index.folded[i];
+            if ((rx ? rx.test(fh) : fh.startsWith(fq)) && !seen.has(index.ids[i])) hits.push(index.ids[i]);
+          }
+          for (const r of rowsByIds(d, hits)) {
+            if (exact.length + pref.length >= limit) break;
+            seen.add(r["id"]);
+            pref.push(r);
+          }
+        }
+      } catch {
+        /* folded index unavailable — SQL paths above still cover */
       }
     }
     let rest: Record<string, unknown>[] = [];
@@ -449,13 +517,20 @@ export const dictionaryHandlers = {
     let entry: Entry | null | undefined;
     if (d) {
       try {
-        const r = id !== null
-          ? d.prepare(
-              `SELECT e.hwd AS hwd, e.pron AS pron, e.pos AS pos, e.def AS def, e.html AS html, ${FREQ_COLS} FROM entries e WHERE e.id = ?`,
-            ).get(id) as Record<string, unknown> | undefined
-          : d.prepare(
-              `SELECT e.hwd AS hwd, e.pron AS pron, e.pos AS pos, e.def AS def, e.html AS html, ${FREQ_COLS} FROM entries e WHERE e.hwd_lower = ? LIMIT 1`,
-            ).get(hwd) as Record<string, unknown> | undefined;
+        const ENTRY_SELECT = `SELECT e.hwd AS hwd, e.pron AS pron, e.pos AS pos, e.def AS def, e.html AS html, ${FREQ_COLS} FROM entries e`;
+        let r = id !== null
+          ? d.prepare(`${ENTRY_SELECT} WHERE e.id = ?`).get(id) as Record<string, unknown> | undefined
+          : d.prepare(`${ENTRY_SELECT} WHERE e.hwd_lower = ? LIMIT 1`).get(hwd) as Record<string, unknown> | undefined;
+        if (!r && id === null && hwd) {
+          // Accent-insensitive fallback: "cafe" typed without the accent.
+          try {
+            const index = foldedHeadwords(d);
+            const pos = index.folded.indexOf(foldForSearch(hwd));
+            if (pos >= 0) r = d.prepare(`${ENTRY_SELECT} WHERE e.id = ?`).get(index.ids[pos]) as Record<string, unknown> | undefined;
+          } catch {
+            /* folded index unavailable */
+          }
+        }
         entry = r ? rowToEntry(r) : null;
       } catch (e) {
         logger.error("dictionary", `getEntry failed: ${String(e)}`);
@@ -463,7 +538,9 @@ export const dictionaryHandlers = {
     }
     if (entry === undefined) {
       const entries = loadJson();
-      entry = id !== null ? entries[id] ?? null : entries.find((e) => e.hwd.toLowerCase() === hwd) ?? null;
+      entry = id !== null
+        ? entries[id] ?? null
+        : entries.find((e) => e.hwd.toLowerCase() === hwd) ?? entries.find((e) => foldForSearch(e.hwd) === foldForSearch(hwd)) ?? null;
     }
     entryCache.set(cacheKey, entry);
     return entry;
