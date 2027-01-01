@@ -74,9 +74,11 @@ Unofficial native macOS port of the classic **Longman Exams Dictionary CD-ROM (2
 │   │   ├── selection-intent.ts  # one-shot selection tracking
 │   │   └── verb-forms.ts        # duplicate verb-form grouping
 │   ├── shared/
-│   │   ├── text.ts              # entity decoding + mojibake repair
+│   │   ├── anki.ts              # Saved-words TSV export format
+│   │   ├── lru.ts               # bounded caches
 │   │   ├── phonetics.ts         # CD phonetic-font codepoints → IPA
-│   │   └── lru.ts               # bounded caches
+│   │   ├── spaced-repetition.ts # review scheduling (grade/due/sanitize)
+│   │   └── text.ts              # entity decoding + mojibake repair
 │   └── styles.css               # Pearson/Longman styling
 ├── data/led_full.sqlite         # recovered corpus (Git LFS)
 ├── data/help/*.htm              # Guide pages
