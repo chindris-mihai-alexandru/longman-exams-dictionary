@@ -12,6 +12,23 @@ updates:
       time: "06:00"
       timezone: "Europe/Bucharest"
     open-pull-requests-limit: 5
+    # Major tooling/UI migrations are deliberate, tested changes here (Glaze
+    # lint/format, tsc, icon set). Security updates still bypass these.
+    ignore:
+      - dependency-name: "eslint"
+        update-types: ["major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["major"]
+      - dependency-name: "oxfmt"
+        update-types: ["major"]
+      - dependency-name: "typescript"
+        update-types: ["major"]
+      - dependency-name: "@types/node"
+        update-types: ["major"]
+      - dependency-name: "lucide-react"
+        update-types: ["major", "minor"]
+      - dependency-name: "sonner"
+        update-types: ["major"]
     groups:
       production-minor-patch:
         patterns:
