@@ -2250,7 +2250,7 @@ export function HomeView() {
                   <div className="mt-3 space-y-2.5">
                     {history.length > 0 && (
                       <div>
-                        <Text variant="small" color="tertiary" className="block mb-1">Recent</Text>
+                        <Text variant="small" color="tertiary" className="block mb-1.5">Recent</Text>
                         <div className="flex flex-wrap gap-1.5">
                           {history.slice(0, 5).map((h) => (
                             <button
@@ -2268,7 +2268,7 @@ export function HomeView() {
                     )}
                     {favorites.length > 0 && (
                       <div>
-                        <Text variant="small" color="tertiary" className="block mb-1">
+                        <Text variant="small" color="tertiary" className="block mb-1.5">
                           Saved · {favorites.length}
                         </Text>
                         {/* Saved scales without bound: fixed-height scroll box
@@ -2286,7 +2286,7 @@ export function HomeView() {
                             </button>
                           ))}
                         </div>
-                        <div className="flex gap-1.5 mt-1.5">
+                        <div className="flex gap-2 mt-2.5 mb-2">
                           {reviewQ.due.length > 0 || reviewQ.fresh.length > 0 ? (
                             <Button size="small" variant="transparent" onClick={startReview}>
                               {reviewQ.due.length > 0 ? `Review due · ${reviewQ.due.length}` : `Review new · ${reviewQ.fresh.length}`}
