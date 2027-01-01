@@ -211,6 +211,8 @@ test("accent-insensitive and wildcard headword search find accented entries", as
 test("did-you-mean suggestions and light stemming cover missed lookups", async () => {
   const suggestions = await dictionaryHandlers.suggest({ query: "gobsmaked" });
   assert.ok(suggestions.some((r) => r.hwd.toLowerCase() === "gobsmacked"), "edit-distance suggestion finds gobsmacked");
+  const exampel = await dictionaryHandlers.suggest({ query: "exampel" });
+  assert.equal(new Set(exampel.map((r) => foldForSearch(r.hwd))).size, exampel.length, "suggestions never repeat a homograph headword");
   assert.deepEqual(await dictionaryHandlers.suggest({ query: "ab" }), []);
   assert.deepEqual(await dictionaryHandlers.suggest({ query: 42 }), []);
   const running = await dictionaryHandlers.search({ query: "running", limit: 50 });
