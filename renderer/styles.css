@@ -179,6 +179,15 @@ body {
 .solid-pane-header {
   background: var(--bg);
 }
+
+/* The headword list sits directly under its toolbar header, which already
+   supplies bottom padding. Remove the Glaze List's built-in top padding so the
+   Saved action row and the first result share the header rhythm instead of a
+   doubled gap. This file is unlayered, so the rule wins over the component's
+   layered py-2 utility without an !important. */
+.led-headword-list {
+  padding-top: 0;
+}
 .dark .solid-pane-header {
   background: var(--bg-secondary);
 }

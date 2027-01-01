@@ -2326,7 +2326,7 @@ export function HomeView() {
               <>
               <List.Root
                 items={results}
-                className="pt-0"
+                className="led-headword-list"
                 selectedItem={selected}
                 onSelectedItemChange={(item) => {
                   const picked = item as unknown as SearchResult;
