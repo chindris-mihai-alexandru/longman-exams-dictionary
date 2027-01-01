@@ -1,8 +1,31 @@
 // Portable pre-publish invariants: no Glaze SDK needed, runs on CI.
 // Encodes the project's red lines as executable assertions.
 /* global console, process */
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, openSync, readSync, closeSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+
+// A fresh clone without `git lfs pull` leaves a text pointer at this path;
+// fail with the remedy instead of an opaque SQLite error.
+function assertPulledCorpus(path) {
+  let fd;
+  try {
+    fd = openSync(path, "r");
+    const header = Buffer.alloc(16);
+    readSync(fd, header, 0, 16, 0);
+    if (header.toString("utf8", 0, 15) !== "SQLite format 3") {
+      console.error(`FAIL  ${path} is not a SQLite database (Git LFS pointer?). Run: git lfs pull`);
+      process.exit(1);
+    }
+  } catch (e) {
+    if (e && e.code === "ENOENT") {
+      console.error(`FAIL  ${path} is missing. Run: git lfs pull`);
+      process.exit(1);
+    }
+    throw e;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
 
 const failures = [];
 const check = (name, cond) => {
@@ -11,6 +34,7 @@ const check = (name, cond) => {
 };
 
 // 1. Corpus integrity
+assertPulledCorpus("data/led_full.sqlite");
 const db = new DatabaseSync("data/led_full.sqlite", { readOnly: true });
 check("entries=42380", db.prepare("SELECT COUNT(*) AS n FROM entries").get().n === 42380);
 check("topics=866", db.prepare("SELECT COUNT(*) AS n FROM topics").get().n === 866);
