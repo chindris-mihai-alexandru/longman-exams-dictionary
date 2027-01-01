@@ -187,7 +187,9 @@ app.on("activate", (hasVisibleWindows) => {
   if (!hasVisibleWindows) {
     if (!mainWindow || mainWindow.isDestroyed()) {
       logger.info("main", "Creating main window due to activate event");
-      createMainWindow();
+      createMainWindow().catch((error) => {
+        logger.error("main", "Failed to create main window on activate", error);
+      });
     } else {
       logger.info("main", "Showing existing main window");
       mainWindow.show();
