@@ -110,9 +110,12 @@ export const libraryHandlers = {
   exportSavedToFile: async (params: { path?: unknown } | null): Promise<{ ok: boolean; path?: string; exported: number; skipped: number; error?: string }> => {
     const target = typeof params?.path === "string" ? params.path : "";
     if (!target || target.length > 1024 || target.includes(String.fromCharCode(0)) || !/\.tsv$/i.test(target)) {
-      return { ok: false, exported: 0, skipped: 0 };
+      return { ok: false, exported: 0, skipped: 0, error: "choose a filename ending in .tsv" };
     }
     const words = load("led-favorites.json", MAX_FAVORITES);
+    if (words.length === 0) {
+      return { ok: false, exported: 0, skipped: 0, error: "there are no saved words to export" };
+    }
     const cards: { word: string; pronunciation: string; partOfSpeech: string; definition: string; example: string }[] = [];
     let skipped = 0;
     for (const w of words) {
@@ -126,7 +129,16 @@ export const libraryHandlers = {
         example: extractExamples(e.html, 1)[0] ?? "",
       });
     }
-    if (!cards.length) return { ok: false, exported: 0, skipped };
+    if (!cards.length) {
+      return {
+        ok: false,
+        exported: 0,
+        skipped,
+        error: skipped > 0
+          ? `none of the ${skipped} saved words could be found in the dictionary`
+          : "no saved words could be exported",
+      };
+    }
     try {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, buildAnkiTsv(cards), "utf-8");
