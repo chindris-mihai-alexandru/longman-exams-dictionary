@@ -2127,7 +2127,10 @@ export function HomeView() {
           `Exported ${r.exported} saved word${r.exported === 1 ? "" : "s"} for Anki${r.skipped ? ` (${r.skipped} skipped — no entry)` : ""}`,
         );
       } else {
-        toast.error(r?.error ? `Export failed — ${r.error}` : "Export failed — no saved words matched entries");
+        const fallback = r?.skipped
+          ? `no exportable entries (${r.skipped} skipped — no dictionary entry)`
+          : "no saved words matched entries";
+        toast.error(`Export failed — ${r?.error || fallback}`);
       }
     } catch (e) {
       toast.error(String(e));

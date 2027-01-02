@@ -33,10 +33,30 @@ test("exportSavedToFile writes Anki TSV for resolvable saved words only", async 
 });
 
 test("exportSavedToFile rejects bad paths without writing", async () => {
-  assert.equal((await libraryHandlers.exportSavedToFile({ path: "/tmp/x.csv" })).ok, false);
+  const csv = await libraryHandlers.exportSavedToFile({ path: "/tmp/x.csv" });
+  assert.equal(csv.ok, false);
+  assert.match(csv.error ?? "", /\.tsv/i);
   assert.equal((await libraryHandlers.exportSavedToFile({ path: 42 })).ok, false);
   assert.equal((await libraryHandlers.exportSavedToFile({ path: "" })).ok, false);
   assert.equal((await libraryHandlers.exportSavedToFile(null)).ok, false);
+});
+
+test("exportSavedToFile explains when every saved word is skipped", async () => {
+  const isolatedUserData = mkdtempSync(path.join(tmpdir(), "led-export-skipped-"));
+  const previousUserData = process.env.LED_TEST_USERDATA;
+  process.env.LED_TEST_USERDATA = isolatedUserData;
+  try {
+    writeFileSync(path.join(isolatedUserData, "led-favorites.json"), JSON.stringify(["notawordzz"]));
+    const result = await libraryHandlers.exportSavedToFile({
+      path: path.join(isolatedUserData, "saved.tsv"),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.exported, 0);
+    assert.equal(result.skipped, 1);
+    assert.match(result.error ?? "", /could be found in the dictionary/);
+  } finally {
+    process.env.LED_TEST_USERDATA = previousUserData;
+  }
 });
 
 test("exportSavedToFile reports unwritable paths instead of throwing", async () => {
